@@ -634,3 +634,5 @@ button.link:hover { text-decoration: underline; background: none; }
 .cell .sbadge.cover { background: var(--accent); box-shadow: none; padding: 1px 6px; }
 .cell .ft-stack { border-top-color: #4a90e2; }
 .cell .ft-pair { border-top-color: #a371f7; }
+.dup-name { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--text); word-break: break-all; }
+.dup-names { color: #a371f7; font-weight: 600; }

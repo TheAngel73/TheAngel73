@@ -114,8 +114,11 @@ sincronizzazione rapida). Le colonne nuove si aggiungono con `ALTER TABLE` in
   `recover_renames` (chiamata da `_sync_dir`) completa le rinomine interrotte da
   una chiusura improvvisa. Prima di partire, `rename_plan` controlla i conflitti
   **sia sul disco sia nel catalogo** (anche le voci mancanti con lo stesso nome).
-- **Duplicati**: candidati con lo stesso nome (senza distinguere maiuscole),
-  confermati dal contenuto (SHA-1 dei primi 256 KB, poi del file intero). Prima di
+- **Duplicati**: candidati con la stessa dimensione (qualunque nome, da `photos.size`; i file vuoti
+  invece per nome),
+  confermati dal contenuto (SHA-1 dei primi 256 KB, poi del file intero). Lo stesso file raggiunto
+  da due percorsi (stesso `st_dev`/`st_ino`, cartelle principali annidate) non conta come copia, e
+  `apply` controlla anche `os.path.samefile`. `_merge_into` sposta anche pile e copertine. Prima di
   eliminare, le informazioni di catalogo vengono riunite sulla copia tenuta
   (`_merge_into`). La proposta di quale copia tenere si calcola nell'interfaccia
   (`suggestKeep`): mai vuota o nascosta, poi cartella preferita, poi più

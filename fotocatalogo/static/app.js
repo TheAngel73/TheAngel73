@@ -2014,8 +2014,8 @@ async function openDuplicates() {
   if (!d) return;
   if (!d.groups) {
     const f = await dialog("Trova duplicati", `
-      <p>Cerco le foto con lo stesso nome in cartelle diverse e ne confronto il <b>contenuto</b>:
-      sono duplicati solo i file identici byte per byte.</p>
+      <p>Cerco i file con lo stesso nome <b>oppure con la stessa dimensione</b> (anche con nomi diversi) e ne
+      confronto il <b>contenuto</b>: sono duplicati solo i file identici byte per byte.</p>
       <p>Trovo anche i <b>file vuoti</b> (0 byte) che hanno una copia integra altrove, tipici di uno spostamento interrotto.</p>
       <p>La ricerca legge i file sul NAS: con molte foto può richiedere qualche minuto. Al termine si apre la revisione: nulla viene eliminato senza la tua conferma.</p>`, "Cerca");
     if (!f) return;
@@ -2046,12 +2046,12 @@ function dupPlan() {
   if (DUP.orphansOn && d.orphans.length) { plan.push({keep: null, remove: d.orphans.map(m => m.id)}); files += d.orphans.length; }
   return {plan, files, bytes};
 }
-function memberHTML(m, keep) {
+function memberHTML(m, keep, showName = false) {
   const info = [m.nc && `${m.nc} raccolte`, m.nk && `${m.nk} parole chiave`].filter(Boolean).join(" · ");
   return `<div class="dup-m ${keep ? "keep" : "del"}" data-pick="${m.id}" title="${esc(m.path)}">
     <div class="dup-th"><img loading="lazy" src="${thumbURL(m.id)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph',textContent:'${m.size ? "" : "vuoto"}'}))"></div>
     <div class="dup-tag">${keep ? "✓ TIENI" : "ELIMINA"}</div>
-    <div class="dup-folder">${esc(m.folder)}</div>
+    ${showName ? `<div class="dup-name">${esc(m.name)}</div>` : ""}<div class="dup-folder">${esc(m.folder)}</div>
     <div class="dup-meta">${fmtSize(m.size)}${m.hidden ? " · <b>nascosto</b>" : ""}${inPref(m) ? " · <b>cartella preferita</b>" : ""}</div>
     <div class="dup-meta">${info || "nessuna informazione di catalogo"}</div></div>`;
 }
@@ -2066,9 +2066,9 @@ function renderDup() {
     body = d.groups.slice(0, DUP.shown).map(g => {
       const keep = keepOf(g), skip = DUP.skip.has(g.gid);
       return `<div class="dup-g${skip ? " skipped" : ""}" data-g="${g.gid}">
-        <div class="dup-head"><b>${esc(g.members[0].name)}</b> · ${g.members.length} copie identiche · ${fmtSize(g.size)}
+        <div class="dup-head"><b>${esc(g.members[0].name)}</b> · ${g.members.length} copie identiche · ${fmtSize(g.size)}${g.names ? ` · <span class="dup-names">nomi diversi</span>` : ""}
           <label class="check"><input type="checkbox" data-skip="${g.gid}" ${skip ? "checked" : ""}> Salta</label></div>
-        <div class="dup-ms">${g.members.map(m => memberHTML(m, !skip && m.id === keep)).join("")}</div></div>`;
+        <div class="dup-ms">${g.members.map(m => memberHTML(m, !skip && m.id === keep, g.names)).join("")}</div></div>`;
     }).join("") || `<p class="empty">Nessun duplicato identico.</p>`;
     if (d.groups.length > DUP.shown) body += `<button class="dup-more" data-more>Mostra altri ${Math.min(60, d.groups.length - DUP.shown)} gruppi…</button>`;
   } else {

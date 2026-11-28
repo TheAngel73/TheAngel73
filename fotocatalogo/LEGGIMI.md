@@ -165,8 +165,10 @@ Converti tutti (RAW e PNG)…**, oppure menu **Foto** dell'app.
 
 **Libreria › Trova duplicati…** (anche dal menu dell'app):
 
-- confronta le foto con lo stesso nome in cartelle diverse e ne verifica il **contenuto**
-  (impronta SHA-1): sono duplicati solo i file identici byte per byte;
+- confronta le foto con lo stesso nome **oppure con la stessa dimensione**, quindi anche le
+  **copie identiche con nomi diversi**, e ne verifica il **contenuto** (impronta SHA-1): sono
+  duplicati solo i file identici byte per byte. I gruppi con nomi diversi sono segnati
+  «nomi diversi» e ogni copia mostra il suo nome;
 - trova anche i **file vuoti** (0 byte) che hanno una copia integra altrove, tipici di uno
   spostamento interrotto;
 - nella revisione ogni gruppo ha una copia proposta **da tenere**: mai vuota o nascosta,
