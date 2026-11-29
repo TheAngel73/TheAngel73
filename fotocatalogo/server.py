@@ -1090,6 +1090,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         # le miniature dei cataloghi protetti non devono finire nella cache del disco
         self.send_header("Cache-Control", "no-store" if private else "max-age=86400" if cache else "no-cache")
+        # le miniature arrivano da 127.0.0.1 ma l'interfaccia è su localhost: per leggerne i pixel
+        # (istogramma nel pannello) serve il permesso esplicito, solo per l'interfaccia locale
+        origin = self.headers.get("Origin", "")
+        if origin.startswith(("http://localhost:", "http://127.0.0.1:")):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(data)
 

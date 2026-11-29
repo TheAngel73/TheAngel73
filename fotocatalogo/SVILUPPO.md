@@ -284,6 +284,13 @@ sincronizzazione rapida). Le colonne nuove si aggiungono con `ALTER TABLE` in
   le foto (`undoRedo`). Nell'app ⌘Z/⇧⌘Z arrivano dal menu Modifica (`undoAction`/`redoAction`): se si
   sta scrivendo in un campo (`fc.undoHere()` falso) restano l'annulla/ripeti del testo.
   La navigazione tra cartelle e raccolte **non** entra nel registro (scelta discussa con l'utente).
+- **Pannello informazioni** (ridisegnato dopo la 1.2): nome senza estensione + etichetta del formato,
+  data di scatto estesa (`fmtLong`), dati di scatto come display di fotocamera (`shotCard`: focale,
+  apertura, tempo, ISO, poi corpo · obiettivo), raccolte e parole chiave come etichette con «＋»
+  tratteggiato (il campo delle parole chiave compare con `kw-open`), schede «File» e «Posizione».
+  **Istogramma** RGB (`drawHisto`) calcolato dalla miniatura su un canvas: le miniature arrivano da
+  127.0.0.1 e la pagina è su localhost, quindi `send_file` aggiunge `Access-Control-Allow-Origin`
+  per le origini locali e l'immagine si carica con `crossOrigin = "anonymous"`. In memoria `HISTO`.
 - **Lavori in background**: `start_job`, con avanzamento in `/api/jobs`.
   `job.cancellable` mostra «Interrompi»; `job.quick` (sincronizzazione rapida) si
   ferma da solo al cambio di catalogo. L'interfaccia reagisce ai risultati in

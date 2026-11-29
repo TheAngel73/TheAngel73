@@ -760,35 +760,45 @@ async function showInfo(refresh = false) {
   if (!d || !S.sel.has(id) || S.sel.size !== 1) return;
   S.detail = d;
   const folder = d.rel_path ? d.rel_path : "(radice)";
+  const [base, ext] = splitName(d.filename);
+  const mp = d.width && d.height ? Math.round(d.width * d.height / 1e5) / 10 : 0;
   box.innerHTML = `
     <div class="prev"><img src="${thumbURL(id)}" alt="" onerror="this.remove()"></div>
-    <div class="fname" title="Clic per rinominare">${esc(d.filename)}</div>
+    <canvas class="histo" width="560" height="72" title="Istogramma (dalla miniatura)"></canvas>
+    <div class="fname" title="Clic per rinominare">${esc(base)}${ext ? `<span class="ext">${esc(ext.toUpperCase())}</span>` : ""}</div>
+    <div class="when">${d.capture_time ? fmtLong(d.capture_time) : "Data di scatto sconosciuta"}</div>
     <button class="path" data-act="copy-path" title="${esc(d.path)}
 Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.path))}</span>${ICON.copy}</button>
     ${pairRow(id)}
     ${STACK.get(id) ? `<div class="stackbar" data-stack="${STACK.get(id).id}"></div>` : ""}
     ${rateBars(d.rating, d.label, d.flag)}
     ${actionRows(true)}
-    <h4>Raccolte (${d.collections.length})</h4>
-    <div class="chips">${d.collections.map(c => `<span class="chip" data-goto="collection:${c.id}" title="${esc(collPath(S.tree.collections.find(x => x.id === c.id) || c))}">${esc(c.name)}<button class="x" data-uncoll="${c.id}" title="Togli da questa raccolta">×</button></span>`).join("") || '<span class="small">In nessuna raccolta</span>'}</div>
-    <div class="row"><button data-act="add-coll">＋ Aggiungi a raccolta…</button></div>
-    <h4>Parole chiave</h4>
-    <div class="chips">${d.keywords.map(k => `<span class="chip" data-goto="keyword:${k.id}">${esc(k.name)}<button class="x" data-unkw="${k.id}" title="Rimuovi">×</button></span>`).join("") || '<span class="small">Nessuna</span>'}</div>
-    <div class="row"><input id="kw-add" list="kw-list" placeholder="Aggiungi (separa con virgola)…"><button data-act="kw-add">＋</button></div>
-    <h4>Informazioni</h4>
-    <table>
-      <tr><td>Data scatto</td><td>${fmtDate(d.capture_time)}</td></tr>
-      ${shotRows(d.shot)}
-      <tr><td>Formato</td><td>${esc((d.ext || "").toUpperCase())}</td></tr>
-      ${d.width ? `<tr><td>Dimensioni</td><td>${d.width} × ${d.height}</td></tr>` : ""}
-      ${d.mtime ? `<tr><td>Ultima modifica</td><td>${fmtStamp(d.mtime)}</td></tr>` : ""}
-      ${d.place ? `<tr><td>Luogo</td><td><a href="#" data-search-place="${esc(d.place.replace(/^vicino a /, "").split(",")[0])}" title="Cerca le foto scattate qui">${esc(d.place)}</a></td></tr>` : ""}
-      ${d.gps_lat != null ? `<tr><td>Posizione</td><td>${fmtCoord(d.gps_lat, d.gps_lon)}<br>
-        <a href="#" data-map-focus="${d.gps_lat},${d.gps_lon}">Sulla mappa</a> · <a href="#" data-apple-maps="${d.gps_lat},${d.gps_lon}">Apri in Mappe</a></td></tr>` : ""}
-      <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}">${esc(folder)}</a></td></tr>
-      <tr><td>In catalogo dal</td><td>${fmtDate(d.added_at)}</td></tr>
-      ${d.missing ? `<tr><td>Stato</td><td style="color:var(--red)">File non trovato</td></tr>` : ""}
-    </table>`;
+    ${shotCard(d.shot)}
+    <h4>Raccolte${d.collections.length ? ` <span class="n">${d.collections.length}</span>` : ""}</h4>
+    <div class="chips">${d.collections.map(c => `<span class="chip" data-goto="collection:${c.id}" title="${esc(collPath(S.tree.collections.find(x => x.id === c.id) || c))}">${esc(c.name)}<button class="x" data-uncoll="${c.id}" title="Togli da questa raccolta">×</button></span>`).join("")}<button class="chip add" data-act="add-coll" title="Aggiungi a una raccolta (C)">＋${d.collections.length ? "" : " Aggiungi a raccolta"}</button></div>
+    <h4>Parole chiave${d.keywords.length ? ` <span class="n">${d.keywords.length}</span>` : ""}</h4>
+    <div class="chips">${d.keywords.map(k => `<span class="chip" data-goto="keyword:${k.id}">${esc(k.name)}<button class="x" data-unkw="${k.id}" title="Rimuovi">×</button></span>`).join("")}<button class="chip add" data-act="kw-open" title="Aggiungi parole chiave (⌘K)">＋${d.keywords.length ? "" : " Aggiungi"}</button></div>
+    <div class="row kw-row" hidden><input id="kw-add" list="kw-list" placeholder="Separa con la virgola…"><button data-act="kw-add">Aggiungi</button></div>
+    <div class="icard">
+      <div class="ic-head">File</div>
+      <table>
+        <tr><td>Formato</td><td>${esc((d.ext || "").toUpperCase())}</td></tr>
+        ${d.width ? `<tr><td>Dimensioni</td><td>${d.width} × ${d.height}${mp ? ` <span class="dim">· ${String(mp).replace(".", ",")} MP</span>` : ""}</td></tr>` : ""}
+        ${d.mtime ? `<tr><td>Ultima modifica</td><td>${fmtStamp(d.mtime)}</td></tr>` : ""}
+        ${d.missing ? `<tr><td>Stato</td><td style="color:var(--red)">File non trovato</td></tr>` : ""}
+      </table>
+    </div>
+    <div class="icard">
+      <div class="ic-head">Posizione</div>
+      <table>
+        <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}">${esc(folder)}</a></td></tr>
+        ${d.place ? `<tr><td>Luogo</td><td><a href="#" data-search-place="${esc(d.place.replace(/^vicino a /, "").split(",")[0])}" title="Cerca le foto scattate qui">${esc(d.place)}</a></td></tr>` : ""}
+        ${d.gps_lat != null ? `<tr><td>GPS</td><td>${fmtCoord(d.gps_lat, d.gps_lon)}<br>
+          <a href="#" data-map-focus="${d.gps_lat},${d.gps_lon}">Sulla mappa</a> · <a href="#" data-apple-maps="${d.gps_lat},${d.gps_lon}">Apri in Mappe</a></td></tr>` : ""}
+      </table>
+    </div>
+    <div class="ifoot">In catalogo dal ${fmtDate(d.added_at)}</div>`;
+  drawHisto(box.querySelector(".histo"), id);
   fillStackRow(box);
 }
 
@@ -822,11 +832,56 @@ function shortPath(p) {
 }
 
 // dati di scatto (solo quelli presenti nel file)
-function shotRows(x) {
+// dati di scatto come sul display di una fotocamera: i quattro valori in grande, poi corpo e obiettivo
+function shotCard(x) {
   if (!x) return "";
-  return [["Fotocamera", x.camera], ["Obiettivo", x.lens], ["Focale", x.focal], ["Tempo", x.exposure],
-    ["Apertura", x.fnumber], ["ISO", x.iso && x.iso.replace("ISO ", "")]]
-    .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
+  const tiles = [[x.focal, "focale"], [x.fnumber, "apertura"], [x.exposure, "tempo"], [x.iso && x.iso.replace(/^ISO\s*/, ""), "ISO"]]
+    .filter(([v]) => v);
+  const gear = [x.camera, x.lens].filter(Boolean).map(esc).join(" · ");
+  if (!tiles.length && !gear) return "";
+  return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
+    ${gear ? `<div class="sh-gear">${gear}</div>` : ""}</div>`;
+}
+// «8 agosto 2024, 21:40»
+function fmtLong(t) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(t || ""); if (!m) return fmtDate(t);
+  const mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  return `${+m[3]} ${mesi[+m[2] - 1]} ${m[1]}${m[4] ? `, ${m[4]}:${m[5]}` : ""}`;
+}
+// istogramma RGB dalla miniatura (piccola: basta e non rallenta nulla)
+const HISTO = new Map();
+function drawHisto(cv, id) {
+  if (!cv) return;
+  const paint = h => {
+    if (!cv.isConnected) return;
+    if (!h) { cv.hidden = true; return; }
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const max = Math.max(1, ...h.flat().slice(2, -2).sort((a, b) => b - a).slice(0, 4));   // ignora i picchi estremi isolati
+    g.globalCompositeOperation = "lighter";
+    [["255,90,80", h[0]], ["90,210,110", h[1]], ["90,140,255", h[2]]].forEach(([c, bins]) => {
+      g.beginPath(); g.moveTo(0, H);
+      bins.forEach((v, i) => g.lineTo(i / (bins.length - 1) * W, H - Math.min(1, v / max) * (H - 2)));
+      g.lineTo(W, H); g.closePath(); g.fillStyle = `rgba(${c},.55)`; g.fill();
+    });
+    g.globalCompositeOperation = "source-over";
+  };
+  if (HISTO.has(id)) return paint(HISTO.get(id));
+  const im = new Image();
+  im.crossOrigin = "anonymous";
+  im.onload = () => {
+    try {
+      const w = 160, hgt = Math.max(1, Math.round(160 * im.naturalHeight / im.naturalWidth));
+      const c = document.createElement("canvas"); c.width = w; c.height = hgt;
+      const x = c.getContext("2d"); x.drawImage(im, 0, 0, w, hgt);
+      const px = x.getImageData(0, 0, w, hgt).data, N = 64, h = [new Array(N).fill(0), new Array(N).fill(0), new Array(N).fill(0)];
+      for (let i = 0; i < px.length; i += 4) { h[0][px[i] >> 2]++; h[1][px[i + 1] >> 2]++; h[2][px[i + 2] >> 2]++; }
+      HISTO.set(id, h); if (HISTO.size > 300) HISTO.delete(HISTO.keys().next().value);
+      paint(h);
+    } catch { paint(null); }
+  };
+  im.onerror = () => paint(null);
+  im.src = thumbURL(id);
 }
 const fmtCoord = (la, lo) => `${Math.abs(la).toFixed(4).replace(".", ",")}° ${la >= 0 ? "N" : "S"}, ${Math.abs(lo).toFixed(4).replace(".", ",")}° ${lo >= 0 ? "E" : "O"}`;
 $("#info").addEventListener("click", e => {
@@ -892,6 +947,7 @@ $("#info").addEventListener("click", async e => {
   if (act === "new-coll-sel") return newCollection(false, ids);
   if (act === "uncoll-sel") return removeFromCurrentCollection();
   if (act === "kw-add") return addKeywords();
+  if (act === "kw-open") { const r = $("#info .kw-row"); if (r) { r.hidden = false; $("#kw-add").focus(); } return; }
 });
 $("#info").addEventListener("keydown", e => { if (e.target.id === "kw-add" && e.key === "Enter") addKeywords(); });
 async function addKeywords() {

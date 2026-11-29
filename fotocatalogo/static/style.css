@@ -646,3 +646,29 @@ button.link:hover { text-decoration: underline; background: none; }
   border-top-color: var(--accent); animation: fc-spin .8s linear infinite; }
 @keyframes fc-spin { to { transform: rotate(360deg); } }
 #center { position: relative; }
+
+/* ---- pannello informazioni (1.2.1): intestazione, scatto, schede ---- */
+#info .histo { display: block; width: 100%; height: 36px; margin-top: 6px; border-radius: 4px; background: #161617; }
+#info .histo[hidden] { display: none; }
+#info .fname { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 10px 0 0; word-break: break-word; }
+#info .fname .ext { flex: none; font-size: 9.5px; font-weight: 600; letter-spacing: .4px; padding: 0 5px; border-radius: 3px; line-height: 15px;
+  color: #c8c8cc; background: rgba(255,255,255,.08); }
+#info .when { font-size: 12px; color: var(--text); opacity: .8; margin: 2px 0 4px; }
+#info .shot { margin: 14px 0 4px; padding: 10px 6px 8px; border-radius: 8px; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+#info .sh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+#info .sh-tiles > div { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+#info .sh-tiles > div + div { border-left: 1px solid rgba(255,255,255,.07); }
+#info .sh-tiles b { font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#info .sh-tiles span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+#info .sh-gear { margin-top: 8px; padding: 0 4px; font-size: 11.5px; color: var(--dim); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#info h4 .n { font-weight: 600; color: var(--dim); opacity: .7; margin-left: 4px; }
+#info .chip.add { border: 1px dashed rgba(255,255,255,.22); background: none; color: var(--dim); cursor: pointer; padding: 2px 9px; }
+#info .chip.add:hover { color: var(--text); border-color: rgba(255,255,255,.4); }
+#info .kw-row { margin-top: 6px; }
+#info .kw-row[hidden] { display: none; }
+#info .icard { margin-top: 12px; padding: 8px 10px 6px; border-radius: 8px; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+#info .ic-head { font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin-bottom: 4px; font-weight: 600; }
+#info .icard td { padding: 3px 0; }
+#info .icard td:first-child { width: 96px; }
+#info .icard .dim { color: var(--dim); }
+#info .ifoot { margin: 10px 2px 4px; font-size: 11px; color: var(--dim); opacity: .8; }
