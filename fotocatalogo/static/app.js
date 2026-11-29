@@ -830,11 +830,11 @@ function shortPath(p) {
 // dati di scatto come sul display di una fotocamera: i quattro valori in grande, poi corpo e obiettivo
 function shotCard(x) {
   if (!x) return "";
-  const tiles = [[x.focal, "focale"], [x.fnumber, "apertura"], [x.exposure, "tempo"], [x.iso && x.iso.replace(/^ISO\s*/, ""), "ISO"]]
-    .filter(([v]) => v);
+  const tiles = [[x.focal, "focale", x.focal35 && `${x.focal35} eq.`], [x.fnumber, "apertura"], [x.exposure, "tempo"],
+    [x.iso && x.iso.replace(/^ISO\s*/, ""), "ISO"]].filter(([v]) => v);
   const gear = [x.camera, x.lens].filter(Boolean).map(esc).join(" · ");
   if (!tiles.length && !gear) return "";
-  return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
+  return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k, e]) => `<div${e ? ` title="Equivalente al pieno formato: ${esc(e.replace(" eq.", ""))}"` : ""}><b>${esc(v)}</b><span>${k}</span>${e ? `<i>${esc(e)}</i>` : ""}</div>`).join("")}</div>` : ""}
     ${gear ? `<div class="sh-gear" title="${gear}">${gear}</div>` : ""}</div>`;
 }
 // «8 agosto 2024, 21:40»
