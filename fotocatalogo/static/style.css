@@ -672,3 +672,5 @@ button.link:hover { text-decoration: underline; background: none; }
 #info .icard td:first-child { width: 96px; }
 #info .icard .dim { color: var(--dim); }
 #info .ifoot { margin: 10px 2px 4px; font-size: 11px; color: var(--dim); opacity: .8; }
+#info .histo { opacity: 0; transition: opacity .15s; }
+#info .histo.ready { opacity: 1; }

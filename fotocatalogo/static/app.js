@@ -854,10 +854,12 @@ function drawHisto(cv, id) {
   if (!cv) return;
   const paint = h => {
     if (!cv.isConnected) return;
-    if (!h) { cv.hidden = true; return; }
+    if (!h) { cv.remove(); return; }
     const g = cv.getContext("2d"), W = cv.width, H = cv.height;
     g.clearRect(0, 0, W, H);
-    const max = Math.max(1, ...h.flat().slice(2, -2).sort((a, b) => b - a).slice(0, 4));   // ignora i picchi estremi isolati
+    // altezza: il valore più alto esclusi i neri e i bianchi puri di ogni canale (nelle foto
+    // notturne il picco del nero schiaccerebbe tutto il resto); quei picchi escono dal bordo
+    const max = Math.max(1, ...h.map(c => Math.max(...c.slice(2, -2))));
     g.globalCompositeOperation = "lighter";
     [["255,90,80", h[0]], ["90,210,110", h[1]], ["90,140,255", h[2]]].forEach(([c, bins]) => {
       g.beginPath(); g.moveTo(0, H);
@@ -865,10 +867,13 @@ function drawHisto(cv, id) {
       g.lineTo(W, H); g.closePath(); g.fillStyle = `rgba(${c},.55)`; g.fill();
     });
     g.globalCompositeOperation = "source-over";
+    cv.classList.add("ready");
   };
   if (HISTO.has(id)) return paint(HISTO.get(id));
   const im = new Image();
   im.crossOrigin = "anonymous";
+  // indirizzo distinto da quello della griglia: WebKit riusa la miniatura già in cache, che
+  // senza il permesso CORS non si può leggere (l'istogramma spariva)
   im.onload = () => {
     try {
       const w = 160, hgt = Math.max(1, Math.round(160 * im.naturalHeight / im.naturalWidth));
@@ -881,7 +886,7 @@ function drawHisto(cv, id) {
     } catch { paint(null); }
   };
   im.onerror = () => paint(null);
-  im.src = thumbURL(id);
+  im.src = thumbURL(id) + "&histo=1";
 }
 const fmtCoord = (la, lo) => `${Math.abs(la).toFixed(4).replace(".", ",")}° ${la >= 0 ? "N" : "S"}, ${Math.abs(lo).toFixed(4).replace(".", ",")}° ${lo >= 0 ? "E" : "O"}`;
 $("#info").addEventListener("click", e => {
