@@ -143,7 +143,7 @@ class Catalog:
             db.execute("UPDATE photos SET lens=? WHERE lens=?", (lens_name(lens) or None, lens))
         for (cam,) in db.execute("SELECT DISTINCT cam FROM photos WHERE cam IS NOT NULL").fetchall():
             for long, short in MAKES.items():
-                if cam.lower().startswith(long + " ") and not cam.startswith(short + " "):
+                if long != short.lower() and cam.lower().startswith(long + " "):
                     rest = cam[len(long) + 1:]
                     if rest.lower().startswith(short.lower() + " "):     # «Insta360 insta360 X3»
                         rest = rest[len(short) + 1:]
