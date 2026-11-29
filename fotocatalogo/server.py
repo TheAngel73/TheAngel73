@@ -512,37 +512,42 @@ PAIR_RAW = ("dng", "nef", "nrw", "cr2", "cr3", "crw", "arw", "srf", "sr2", "raf"
 _STEM = "lower(substr({a}.filename, 1, length({a}.filename) - length({a}.ext) - 1))"
 
 
+_PAIR_CACHE = {}
+
+
+def pair_map(where, args):
+    """JPG e RAW gemelli nella vista: {id del JPG: {id, x} del RAW}. Un solo passaggio sulle
+    foto della vista (solo JPG e RAW), poi l'abbinamento in Python per cartella e nome.
+    Prima era una sottoquery correlata in SQL: con un set di 17 000 foto impiegava 100 s.
+    Risultato tenuto in memoria finché il catalogo non cambia (pagine successive, conteggi)."""
+    db = cat.db
+    key = (id(cat), where, tuple(args), db.execute("PRAGMA data_version").fetchone()[0], db.total_changes)
+    hit = _PAIR_CACHE.get(key)
+    if hit is not None:
+        return hit
+    exts = list(PAIR_JPG) + list(PAIR_RAW)
+    jpg, raw = {}, {}
+    for r in db.execute(f"""SELECT p.id, p.folder_id, p.ext, {_STEM.format(a='p')} AS stem FROM photos p
+                            WHERE ({where}) AND p.ext IN ({','.join('?' * len(exts))})""", args + exts):
+        k = (r["folder_id"], r["stem"])
+        if r["ext"] in PAIR_JPG:
+            jpg.setdefault(k, r["id"])
+        else:
+            raw.setdefault(k, (r["id"], r["ext"]))
+    out = {jpg[k]: {"id": rid, "x": x} for k, (rid, x) in raw.items() if k in jpg}
+    if len(_PAIR_CACHE) > 8:
+        _PAIR_CACHE.clear()
+    _PAIR_CACHE[key] = out
+    return out
+
+
 def pair_query(where, args):
     """Condizione che nasconde i RAW il cui JPG gemello è nella stessa vista."""
-    jw = re.sub(r"\bp\.", "j.", where)
-    cond = (f"NOT (p.ext IN ({','.join('?' * len(PAIR_RAW))}) AND EXISTS (SELECT 1 FROM photos j "
-            f"WHERE j.folder_id = p.folder_id AND j.ext IN ('jpg','jpeg') AND {_STEM.format(a='j')} = "
-            f"{_STEM.format(a='p')} AND {jw}))")
-    return f"({where}) AND {cond}", args + list(PAIR_RAW) + args
-
-
-def pair_partners(where, args, rows):
-    """Per i JPG della pagina: il RAW gemello nascosto (id ed estensione)."""
-    out = {}
-    jpgs = [r for r in rows if (r["ext"] or "") in PAIR_JPG]
-    if not jpgs:
-        return out
-    db = cat.db
-    by_key = {}
-    for r in jpgs:
-        by_key[(r["folder_id"], r["filename"][:-(len(r["ext"]) + 1)].lower())] = r["id"]
-    folders = sorted({k[0] for k in by_key})
-    for i in range(0, len(folders), 500):
-        ch = folders[i:i + 500]
-        for c in db.execute(
-                f"""SELECT p.id, p.folder_id, p.filename, p.ext FROM photos p
-                    WHERE p.folder_id IN ({','.join('?' * len(ch))})
-                      AND p.ext IN ({','.join('?' * len(PAIR_RAW))}) AND ({where})""",
-                ch + list(PAIR_RAW) + args):
-            jid = by_key.get((c["folder_id"], c["filename"][:-(len(c["ext"]) + 1)].lower()))
-            if jid and jid not in out:
-                out[jid] = {"id": c["id"], "x": c["ext"]}
-    return out
+    pm = pair_map(where, args)
+    if not pm:
+        return where, args, pm
+    hidden = ",".join(str(int(v["id"])) for v in pm.values())
+    return f"({where}) AND p.id NOT IN ({hidden})", args, pm
 
 
 # ---------------------------------------------------------------- pile (solo nelle raccolte)
@@ -631,8 +636,7 @@ def list_photos(q):
         where, args = f"({where}) AND {sw}", args + sa
     pairs = q.get("pairs") == "1"
     if pairs:
-        base_where, base_args = where, args
-        where, args = pair_query(where, args)
+        where, args, pmap = pair_query(where, args)
     db = cat.db
     offset = int(q.get("offset", 0))
     limit = min(int(q.get("limit", 300)), 1_000_000 if q.get("ids_only") else 5000)
@@ -646,7 +650,7 @@ def list_photos(q):
                    p.missing, p.added_at, p.mtime, p.rotation
             FROM photos p WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         args + [limit, offset]).fetchall()
-    partners = pair_partners(base_where, base_args, rows) if pairs else {}
+    partners = pmap if pairs else {}
     badges = stack_badges(stack_cid, [r["id"] for r in rows]) if stack_cid else {}
     # prepara in background le miniature di questa pagina (quelle visibili arrivano comunque prima)
     thumbs.PREFETCH.add(cat, THUMB_DIR, [r["id"] for r in rows if not r["missing"]])

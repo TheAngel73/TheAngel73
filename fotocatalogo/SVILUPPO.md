@@ -248,7 +248,11 @@ sincronizzazione rapida). Le colonne nuove si aggiungono con `ALTER TABLE` in
   riseleziona quelli in comune, con il cursore sul primo. Non agisce se nel frattempo la vista è
   cambiata (`S.version`) o l'utente ha già selezionato altro. Ricerca e filtri non la usano.
 - **JPG e RAW con lo stesso nome** (flusso dell'utente: DNG + JPG ritoccato salvato accanto).
-  `pairs=1` in `/api/photos` → `pair_query` in `server.py` nasconde i RAW il cui JPG gemello
+  `pairs=1` in `/api/photos` → `pair_map` legge in un passaggio JPG e RAW della vista e li abbina
+  in Python (cartella + nome senza estensione); `pair_query` esclude i RAW con `NOT IN (elenco)`.
+  **Non usare una sottoquery correlata** che ripete la condizione della vista: con un set di
+  17 000 foto SQLite impiegava 100 s (ora 0,1 s). Risultato in cache finché il catalogo non cambia
+  (`PRAGMA data_version` + `total_changes`). Prima versione (sostituita): `pair_query` nascondeva i RAW il cui JPG gemello
   (stessa cartella, stesso nome senza estensione) **è nella stessa vista**: la condizione della vista
   viene ripetuta per il gemello (`\bp.` → `j.`). Indice per espressione `ix_photos_stem`
   (`catalog.py`): l'espressione deve restare identica a `_STEM`, altrimenti 170 000 foto passano

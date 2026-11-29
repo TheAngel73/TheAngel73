@@ -150,7 +150,12 @@ async function reload(keepScroll = false) {
   for (const el of cells.values()) dropCell(el);
   cells.clear();
   if (!keepScroll) { S.sel.clear(); S.cursor = S.anchor = -1; scroller.scrollTop = 0; }
-  await loadPage(0);
+  // se la vista tarda (raccolte o set molto grandi, NAS lento) compare un indicatore
+  const v = S.version, ld = $("#grid-loading");
+  if (!keepScroll) $("#view-count").textContent = "";        // il numero della vista precedente non vale più
+  const ldT = setTimeout(() => { if (v === S.version) ld.hidden = false; }, 350);
+  try { await loadPage(0); }
+  finally { clearTimeout(ldT); if (v === S.version) ld.hidden = true; }
   if (!keepScroll) showInfo();
   if (S.total === 0) space.innerHTML = `<div class="empty">${emptyMessage()}</div>`;
 }

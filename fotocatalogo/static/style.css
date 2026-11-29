@@ -636,3 +636,13 @@ button.link:hover { text-decoration: underline; background: none; }
 .cell .ft-pair { border-top-color: #a371f7; }
 .dup-name { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--text); word-break: break-all; }
 .dup-names { color: #a371f7; font-weight: 600; }
+
+/* indicatore di caricamento della griglia (viste che tardano) */
+#grid-loading { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center;
+  gap: 10px; padding: 8px 14px; border-radius: 8px; background: rgba(40,40,42,.96); color: var(--text); font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); pointer-events: none; }
+#grid-loading[hidden] { display: none; }
+#grid-loading .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2);
+  border-top-color: var(--accent); animation: fc-spin .8s linear infinite; }
+@keyframes fc-spin { to { transform: rotate(360deg); } }
+#center { position: relative; }
