@@ -291,6 +291,18 @@ sincronizzazione rapida). Le colonne nuove si aggiungono con `ALTER TABLE` in
   **Istogramma** RGB (`drawHisto`) calcolato dalla miniatura su un canvas: le miniature arrivano da
   127.0.0.1 e la pagina è su localhost, quindi `send_file` aggiunge `Access-Control-Allow-Origin`
   per le origini locali e l'immagine si carica con `crossOrigin = "anonymous"`. In memoria `HISTO`.
+- **Dati di scatto nel catalogo** (dopo la 1.2): colonne `cam`, `lens`, `focal`, `focal35`, `fnum`,
+  `expo` (secondi), `iso`, `shot_read`. Letti all'importazione per JPEG e RAW TIFF (`shot_row` in
+  `catalog.py`, `exif.shot_values`/`camera_name`), il resto dal lavoro «Dati delle foto» (ex «Posizioni
+  GPS», `start_gps_job` + `read_photo_data`: lettore interno, ImageIO sul Mac se mancano fotocamera o
+  obiettivo). Un file cambiato (mtime/dimensione) torna `shot_read=0`. Filtri `cam`, `lens` (uguale) e
+  `focal`, `fnum`, `expo`, `iso` (`min-max`, fasce in `SHOT_BUCKETS`; focale = `COALESCE(focal35, focal)`);
+  la ricerca libera guarda anche `cam` e `lens`. `GET /api/facets`: conteggi per il pannello, ogni gruppo
+  contato con gli altri filtri ma senza il proprio.
+- **Barra superiore** (dopo la 1.2): stato dei filtri in `S.f` (+ `S.ftext` per le etichette), pannello
+  `#fpanel` (`renderFilters`), menu `#menu-export` (selezionate / vista in JPEG, raccolta così com'è =
+  `saveCollection`, Lightroom) e menu Libreria «ricco» (`.menu.rich`: icone, titoletti, scorciatoie,
+  interruttore `.switch`). Un solo menu aperto alla volta (`closeTopMenus`).
 - **Lavori in background**: `start_job`, con avanzamento in `/api/jobs`.
   `job.cancellable` mostra «Interrompi»; `job.quick` (sincronizzazione rapida) si
   ferma da solo al cambio di catalogo. L'interfaccia reagisce ai risultati in

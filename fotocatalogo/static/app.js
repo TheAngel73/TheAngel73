@@ -116,8 +116,7 @@ const withPairs = ids => { const out = new Set(ids); for (const id of ids) { con
 function params(extra = {}) {
   const [sort, dir] = $("#sort").value.split(":");
   const p = {scope: S.scope, deep: $("#deep").checked ? "1" : "0", q: $("#search").value,
-    geo: S.geo ? `${S.geo.s},${S.geo.w},${S.geo.n},${S.geo.e}` : "", label: $("#f-label").value, flag: $("#f-flag").value,
-    year: $("#f-year").value, ext: $("#f-ext").value, sort, dir, pairs: S.pairs ? "1" : "", ...extra};
+    geo: S.geo ? `${S.geo.s},${S.geo.w},${S.geo.n},${S.geo.e}` : "", ...S.f, sort, dir, pairs: S.pairs ? "1" : "", ...extra};
   return new URLSearchParams(Object.entries(p).filter(([, v]) => v !== "" && v != null)).toString();
 }
 
@@ -438,10 +437,6 @@ function toggleExpand(key) {
 async function loadTree() {
   S.tree = await api("/api/tree");
   renderSidebar();
-  const years = await api("/api/years");
-  const fy = $("#f-year"), cur = fy.value;
-  fy.innerHTML = `<option value="">Anno</option>` + years.map(y => `<option>${esc(y)}</option>`).join("");
-  fy.value = cur;
 }
 
 function setScope(scope) {
@@ -1259,7 +1254,8 @@ document.addEventListener("keydown", async e => {
   }
   const loupe = !$("#loupe").hidden;
   const mod = e.metaKey || e.ctrlKey;
-  if (e.key === "Escape" && $("#topbar").classList.contains("filters-open")) { e.preventDefault(); $("#topbar").classList.remove("filters-open"); return; }
+  if (e.key === "Escape" && !$("#fpanel").hidden) { e.preventDefault(); closeFilters(); return; }
+  if (e.key === "Escape" && !$("#menu-export").hidden) { e.preventDefault(); $("#menu-export").hidden = true; return; }
   if (e.key === "Escape") {
     if (loupe) { e.preventDefault(); closeLoupe(); }
     else if (S.sel.size) { e.preventDefault(); S.sel.clear(); selChanged(); }
@@ -1437,7 +1433,7 @@ $("#menu-library").addEventListener("click", e => {
   if (a === "add-folder") addFolderDialog();
   if (a === "import-lr") importLrDialog();
   if (a === "export-lr") exportLrDialog();
-  if (a === "pairs") { S.pairs = !S.pairs; store.set("pairs", S.pairs); e.target.closest("[data-act]").classList.toggle("checked", S.pairs); reload(true); }
+  if (a === "pairs") { e.stopPropagation(); S.pairs = !S.pairs; store.set("pairs", S.pairs); e.target.closest("[data-act]").classList.toggle("on", S.pairs); reload(true); return; }
   if (a === "relocate") relocateDialog();
   if (a === "help") helpDialog();
   if (a === "pregen") COMMANDS.pregen();
@@ -1656,11 +1652,13 @@ function hideMenu() { ctx.hidden = true; }
 // dei filtri (anche quando l'altro pulsante ferma la propagazione del clic, come «Catalogo»)
 function closeTopMenus(except) {
   if (except !== "library") $("#menu-library").hidden = true;
-  if (except !== "filters") $("#topbar").classList.remove("filters-open");
+  if (except !== "filters") closeFilters();
+  if (except !== "export") $("#menu-export").hidden = true;
 }
 document.addEventListener("mousedown", e => {
   if (!e.target.closest("#menu-library, #btn-library")) $("#menu-library").hidden = true;
-  if (!e.target.closest("#filters, #btn-filters")) $("#topbar").classList.remove("filters-open");
+  if (!e.target.closest("#fpanel, #btn-filters, #mapscreen")) closeFilters();
+  if (!e.target.closest("#menu-export, #btn-export")) $("#menu-export").hidden = true;
 }, true);
 document.addEventListener("mousedown", e => { if (!ctx.contains(e.target)) hideMenu(); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !ctx.hidden) { e.preventDefault(); e.stopImmediatePropagation(); hideMenu(); } }, true);
@@ -2560,59 +2558,149 @@ async function importDrop(dt, fid) {
 }
 
 // ================================================================ filtri
+// Un solo pannello sotto «Filtri»: etichetta, bandierina, formato, anno, luogo e dati di scatto
+// (fotocamera, obiettivo, focale, apertura, tempo, ISO), con i conteggi della vista (/api/facets).
 let searchT;
-// filtri attivi evidenziati in colore, con ✕ per toglierli tutti
-const FILTERS = ["#search", "#f-label", "#f-flag", "#f-year", "#f-ext"];
+const F0 = {label: "", flag: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
+S.f = {...F0};
+S.ftext = {};                 // testo leggibile di ogni filtro attivo (etichette sotto il titolo)
+const FNAMES = {label: "Etichetta", flag: "Bandierina", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
+  focal: "Focale", fnum: "Apertura", expo: "Tempo", iso: "ISO"};
+const FLAGS = [["", "Tutte"], ["1", "Scelte"], ["-1", "Scartate"], ["0", "Senza"]];
 // filtri attivi, con il testo per le etichette sotto il titolo
 function activeFilters() {
   const out = [], q = $("#search").value.trim();
   if (q) out.push({id: "#search", text: `«${q}»`});
   if (S.geo) out.push({id: "geo", text: "Area sulla mappa"});
-  for (const [id, name] of [["#f-label", "Etichetta"], ["#f-flag", "Bandierina"], ["#f-year", "Anno"], ["#f-ext", "Formato"]]) {
-    const el = $(id);
-    if (el.value !== "") out.push({id, text: `${name}: ${el.options[el.selectedIndex].text.toLowerCase()}`});
-  }
+  for (const k of Object.keys(F0)) if (S.f[k] !== "") out.push({id: k, text: `${FNAMES[k]}: ${S.ftext[k] || S.f[k]}`});
   return out;
 }
 function markFilters() {
-  for (const id of FILTERS) $(id).classList.toggle("on", $(id).value.trim() !== "");
-  // filtro luogo: area scelta sulla mappa
-  $("#f-geo").classList.toggle("on", !!S.geo);
-  $("#f-geo-label").textContent = S.geo ? "Area sulla mappa" : "Luogo";
+  $("#search").classList.toggle("on", $("#search").value.trim() !== "");
   const act = activeFilters();
-  $("#clear-filters").hidden = !act.length;
   $("#active-filters").innerHTML = act.map(f =>
     `<span class="fchip">${esc(f.text)}<button data-unfilter="${f.id}" title="Togli questo filtro">${ICON.x}</button></span>`).join("");
-  // pulsante «Filtri» (finestra stretta): quanti filtri, esclusa la ricerca
   const n = act.filter(f => f.id !== "#search").length;
   $("#filters-count").textContent = n ? n : "";
   $("#btn-filters").classList.toggle("on", n > 0);
+  if (!$("#fpanel").hidden) renderFilters();
 }
-function clearFilters() { for (const id of FILTERS) $(id).value = ""; S.geo = null; markFilters(); reload(); }
-$("#clear-filters").onclick = clearFilters;
+function setFilter(k, v, text) {
+  if (S.f[k] === v) { S.f[k] = ""; delete S.ftext[k]; } else { S.f[k] = v; S.ftext[k] = text; }
+  markFilters(); reload();
+}
+function clearFilters() { $("#search").value = ""; S.f = {...F0}; S.ftext = {}; S.geo = null; markFilters(); reload(); }
 $("#active-filters").addEventListener("click", e => {
   const b = e.target.closest("[data-unfilter]"); if (!b) return;
-  if (b.dataset.unfilter === "geo") S.geo = null; else $(b.dataset.unfilter).value = "";
+  const k = b.dataset.unfilter;
+  if (k === "geo") S.geo = null; else if (k === "#search") $("#search").value = ""; else { S.f[k] = ""; delete S.ftext[k]; }
   markFilters(); reload();
 });
-// finestra stretta: i filtri stanno in un pannellino sotto il pulsante «Filtri»
+function closeFilters() { $("#fpanel").hidden = true; $("#btn-filters").classList.remove("open"); }
 $("#btn-filters").onclick = e => {
   e.stopPropagation();
-  $("#filters").style.setProperty("--filters-x", "");
-  $("#topbar").style.setProperty("--filters-x", $("#btn-filters").offsetLeft + "px");
+  if (!$("#fpanel").hidden) return closeFilters();
   hideMenu(); closeTopMenus("filters");
-  $("#topbar").classList.toggle("filters-open");
+  const b = $("#btn-filters").getBoundingClientRect();
+  $("#fpanel").style.left = Math.max(8, Math.min(innerWidth - 368, b.left)) + "px";
+  $("#fpanel").hidden = false; $("#btn-filters").classList.add("open");
+  renderFilters();
 };
-document.addEventListener("click", e => {
-  if ($("#topbar").classList.contains("filters-open") && !e.target.closest("#filters, #btn-filters"))
-    $("#topbar").classList.remove("filters-open");
+let facetsSeq = 0;
+async function renderFilters() {
+  const el = $("#fpanel"), seq = ++facetsSeq;
+  if (!el.innerHTML) el.innerHTML = `<div class="fp-load">Conteggio…</div>`;
+  const F = await api(`/api/facets?${params()}`).catch(() => null);
+  if (!F || seq !== facetsSeq || el.hidden) return;
+  const n = x => x.toLocaleString("it-IT");
+  const chip = (k, v, label, cnt, extra = "") => {
+    const on = S.f[k] === String(v);
+    if (!cnt && !on) return "";
+    return `<button class="fp-chip${on ? " on" : ""}" data-fk="${k}" data-fv="${esc(String(v))}" data-ft="${esc(label)}"${extra}>${esc(label)}<span>${n(cnt || 0)}</span></button>`;
+  };
+  const group = (title, body, empty = "") => body ? `<div class="fp-g"><div class="fp-h">${title}</div>${body}</div>` : (empty ? `<div class="fp-g"><div class="fp-h">${title}</div><div class="fp-empty">${empty}</div></div>` : "");
+  const labels = [...Object.entries(LABELS), ["none", "Nessuna"]].map(([k, name]) => {
+    const cnt = F.label[k] || 0, on = S.f.label === k;
+    return `<button class="fp-sw lbl-${k}${on ? " on" : ""}" data-fk="label" data-fv="${k}" data-ft="${esc(name.toLowerCase())}" title="${esc(name)} · ${n(cnt)} foto"${!cnt && !on ? " disabled" : ""}></button>`;
+  }).join("");
+  const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="1">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
+  const ext = F.ext.map(x => chip("ext", x.value, x.label, x.n)).join("");
+  const years = F.year.map(x => chip("year", x.value, x.value, x.n)).join("");
+  const cams = F.cam.map(x => chip("cam", x.value, x.value, x.n)).join("");
+  const lenses = F.lens.map(x => chip("lens", x.value, x.value, x.n)).join("");
+  const ranges = k => F[k].map(x => chip(k, x.value, x.label, x.n)).join("");
+  const anyShot = cams || lenses;
+  el.innerHTML = `
+    <div class="fp-top"><b>Filtri</b>${activeFilters().some(f => f.id !== "#search") ? `<button class="link" data-fclear>Togli tutti</button>` : ""}</div>
+    <div class="fp-scroll">
+      ${group("Etichetta", `<div class="fp-sws">${labels}</div>`)}
+      ${group("Bandierina", flags)}
+      ${group("Formato", `<div class="fp-chips">${ext}</div>`)}
+      ${group("Anno", years ? `<div class="fp-chips fp-years">${years}</div>` : "", "Nessuna data")}
+      ${group("Luogo", `<button class="fp-geo${S.geo ? " on" : ""}" data-fgeo>${ICON.pin || ""}${S.geo ? "Area sulla mappa" : "Scegli sulla mappa…"}</button>${S.geo ? `<button class="link" data-fgeo-clear>Togli</button>` : ""}`)}
+      <div class="fp-sec">Dati di scatto</div>
+      ${anyShot ? "" : `<div class="fp-empty">${F.pending ? "In lettura dai file…" : "Nessun dato di scatto nelle foto di questa vista."}</div>`}
+      ${group("Fotocamera", cams ? `<div class="fp-chips">${cams}</div>` : "")}
+      ${group("Obiettivo", lenses ? `<div class="fp-chips">${lenses}</div>` : "")}
+      ${group("Focale", ranges("focal") ? `<div class="fp-chips">${ranges("focal")}</div>` : "")}
+      ${group("Apertura", ranges("fnum") ? `<div class="fp-chips">${ranges("fnum")}</div>` : "")}
+      ${group("Tempo", ranges("expo") ? `<div class="fp-chips">${ranges("expo")}</div>` : "")}
+      ${group("ISO", ranges("iso") ? `<div class="fp-chips">${ranges("iso")}</div>` : "")}
+      ${F.pending ? `<div class="fp-note">Dati di scatto ancora da leggere per ${n(F.pending)} foto: il lavoro «Dati delle foto» li legge in background, i conteggi crescono da soli.</div>` : ""}
+    </div>`;
+}
+$("#fpanel").addEventListener("click", e => {
+  const b = e.target.closest("[data-fk]");
+  if (b) {
+    const k = b.dataset.fk, v = b.dataset.fv;
+    if (b.dataset.seg) { S.f.flag = v; if (v) S.ftext.flag = b.dataset.ft; else delete S.ftext.flag; markFilters(); return reload(); }
+    return setFilter(k, v, b.dataset.ft);
+  }
+  if (e.target.closest("[data-fclear]")) return clearFilters();
+  if (e.target.closest("[data-fgeo]")) { closeFilters(); return openMap(); }
+  if (e.target.closest("[data-fgeo-clear]")) { S.geo = null; markFilters(); reload(); }
 });
-$("#f-geo").onclick = () => openMap();
+
+// ================================================================ menu Esporta
+$("#btn-export").onclick = e => {
+  e.stopPropagation();
+  const m = $("#menu-export");
+  if (!m.hidden) { m.hidden = true; return; }
+  hideMenu(); closeTopMenus("export");
+  const nsel = S.sel.size, [k, v] = S.scope.split(":");
+  const coll = k === "collection" && S.tree.collections.find(c => c.id == v);
+  const n = x => x.toLocaleString("it-IT");
+  const filt = activeFilters().length;
+  const item = (act, icon, title, sub, dis = false, key = "") =>
+    `<button data-exp="${act}"${dis ? " disabled" : ""}>${icon}<span><b>${title}</b><small>${sub}</small></span>${key ? `<kbd>${key}</kbd>` : ""}</button>`;
+  const IJ = `<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.2"/><path d="M4.5 11l2.8-3 2 2 1.4-1.4 1.8 2.4"/><circle cx="10.5" cy="5.8" r="1"/></svg>`;
+  const IV = `<svg class="i" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx=".8"/><rect x="9" y="2" width="5" height="5" rx=".8"/><rect x="2" y="9" width="5" height="5" rx=".8"/><rect x="9" y="9" width="5" height="5" rx=".8"/></svg>`;
+  const IF = `<svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.3 1.5H14v6.5H2z"/></svg>`;
+  const IL = `<svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 5.5v5h2.5M9.5 5.5v5"/></svg>`;
+  m.innerHTML = `<div class="mh">In JPEG</div>
+    ${item("sel", IJ, "Foto selezionate…", nsel ? `${n(nsel)} ${nsel === 1 ? "foto" : "foto"} ridimensionate in JPEG` : "Seleziona prima una o più foto", !nsel, "⇧⌘E")}
+    ${item("view", IV, `${esc(scopeTitle(S.scope).replace(/^[^:]*: /, ""))}…`, `tutte le ${n(S.total)} foto della vista${filt ? ", con i filtri" : ""}`, !S.total)}
+    <div class="mh">Originali</div>
+    ${item("asis", IF, "Raccolta così com'è…", coll ? `originali di «${esc(coll.name)}» nel loro formato, con cartelle e sottocartelle` : "Apri prima una raccolta o un set", !coll)}
+    <div class="mh">Lightroom</div>
+    ${item("lr", IL, "Nel catalogo Lightroom…", "etichette, raccolte, parole chiave in un catalogo di Lightroom Classic")}`;
+  const b = $("#btn-export").getBoundingClientRect();
+  m.hidden = false;
+};
+$("#menu-export").addEventListener("click", e => {
+  const b = e.target.closest("[data-exp]"); if (!b || b.disabled) return;
+  $("#menu-export").hidden = true;
+  const a = b.dataset.exp, [k, v] = S.scope.split(":");
+  if (a === "sel") return COMMANDS.exportSel();
+  if (a === "view") return exportScope(null, `le foto della vista «${scopeTitle(S.scope)}»`);
+  if (a === "asis") return saveCollection(+v);
+  if (a === "lr") return exportLrDialog();
+});
 $("#search").addEventListener("input", () => { markFilters(); clearTimeout(searchT); searchT = setTimeout(() => reload(), 300); });
-for (const id of ["#f-label", "#f-flag", "#f-year", "#f-ext", "#sort", "#deep"])
+for (const id of ["#sort", "#deep"])
   $(id).addEventListener("change", () => { if (id === "#sort") store.set("sort", $("#sort").value); markFilters(); reload(); });
 S.pairs = store.get("pairs", true);
-$("#menu-library [data-act=pairs]").classList.toggle("checked", S.pairs);
+$("#menu-library [data-act=pairs]").classList.toggle("on", S.pairs);
 $("#sort").value = store.get("sort", "date:asc");
 if (!$("#sort").value) $("#sort").value = "date:asc";      // ordinamento non più disponibile (es. Valutazione)
 
