@@ -840,7 +840,7 @@ function shotCard(x) {
   const gear = [x.camera, x.lens].filter(Boolean).map(esc).join(" · ");
   if (!tiles.length && !gear) return "";
   return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
-    ${gear ? `<div class="sh-gear">${gear}</div>` : ""}</div>`;
+    ${gear ? `<div class="sh-gear" title="${gear}">${gear}</div>` : ""}</div>`;
 }
 // «8 agosto 2024, 21:40»
 function fmtLong(t) {
