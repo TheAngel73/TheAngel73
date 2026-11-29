@@ -4,6 +4,41 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.3 — novembre 2026
+
+Una versione dedicata a trovare le foto: filtri nuovi con i dati di scatto, una barra superiore
+più ordinata e un pannello informazioni ridisegnato. I cataloghi della 1.2 si aprono senza fare
+nulla.
+
+**Filtri e ricerca**
+- Un solo pulsante **Filtri** apre un pannello con etichetta, bandierina e righe a tendina per
+  formato, anno, luogo e i **dati di scatto**: fotocamera, obiettivo, focale, apertura, tempo e
+  ISO. Ogni voce mostra quante foto troverai, tenendo conto degli altri filtri; le liste lunghe
+  hanno un campo per cercare.
+- La ricerca trova anche fotocamera e obiettivo (es. «tamron», «D610»).
+- I dati di scatto ora sono nel catalogo: per le foto già presenti li legge una volta, in
+  background, il lavoro «Dati delle foto»; per quelle nuove arrivano subito. Nomi uniformi:
+  lo stesso obiettivo non compare più due volte, i marchi hanno il nome breve.
+
+**Barra superiore**
+- Nuovo menu **Esporta**: foto selezionate o tutta la vista in JPEG, raccolta così com'è
+  (originali con le cartelle), nel catalogo Lightroom.
+- Menu **Libreria** con icone, gruppi, scorciatoie e un interruttore per «JPG e RAW insieme».
+
+**Pannello informazioni**
+- Nome con il formato accanto e data di scatto per esteso.
+- Dati di scatto come sul display di una fotocamera (focale, apertura, tempo, ISO), poi
+  fotocamera e obiettivo.
+- **Istogramma** sotto l'anteprima.
+- Raccolte e parole chiave come etichette con un «＋», schede «File» e «Posizione».
+- È più veloce: i dati di scatto arrivano dal catalogo, senza leggere il file sul NAS.
+
+**Altro**
+- **Duplicati**: trova anche le copie identiche con **nomi diversi** (segnate «nomi diversi»
+  nella revisione); lo stesso file raggiunto da due percorsi non viene mai proposto come copia.
+- Raccolte e set molto grandi si aprono di nuovo subito: con JPG e RAW abbinati un set da
+  migliaia di foto poteva impiegare minuti. Se una vista tarda, compare «Caricamento delle foto…».
+
 ## 1.2 — novembre 2026
 
 Una versione per organizzare meglio le foto ritoccate e i montaggi, con Annulla e Ripeti e

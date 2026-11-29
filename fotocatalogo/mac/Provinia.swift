@@ -573,9 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     @objc func showDataFolder(_ sender: Any?) {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        var dir = docs.appendingPathComponent("Provinia")
-        if !FileManager.default.fileExists(atPath: dir.path) { dir = docs.appendingPathComponent("FotoCatalogo") }
-        NSWorkspace.shared.open(dir)
+        NSWorkspace.shared.open(docs.appendingPathComponent("Provinia"))
     }
 
     func buildMainMenu() {

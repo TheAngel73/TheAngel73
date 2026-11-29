@@ -9,7 +9,7 @@ import threading
 import time
 import unicodedata
 
-from exif import read_exif, read_video
+from exif import read_exif, read_video, shot_values
 
 PHOTO_EXT = {
     "jpg", "jpeg", "jpe", "png", "tif", "tiff", "psd", "psb", "heic", "heif",
@@ -40,7 +40,10 @@ CREATE TABLE IF NOT EXISTS photos(
   filename TEXT NOT NULL, ext TEXT, size INTEGER, mtime REAL,
   capture_time TEXT, width INTEGER, height INTEGER, orientation INTEGER,
   rating INTEGER DEFAULT 0, label TEXT, flag INTEGER DEFAULT 0,
-  missing INTEGER DEFAULT 0, added_at TEXT,
+  missing INTEGER DEFAULT 0, added_at TEXT, rotation INTEGER DEFAULT 0,
+  gps_lat REAL, gps_lon REAL, gps_read INTEGER DEFAULT 0, place TEXT,
+  cam TEXT, lens TEXT, focal REAL, focal35 REAL, fnum REAL, expo REAL, iso INTEGER,
+  shot_read INTEGER DEFAULT 0,
   UNIQUE(folder_id, filename));
 CREATE INDEX IF NOT EXISTS ix_photos_capture ON photos(capture_time);
 CREATE INDEX IF NOT EXISTS ix_photos_folder ON photos(folder_id);
@@ -72,6 +75,13 @@ CREATE TABLE IF NOT EXISTS dir_state(
 """
 
 
+# colonne di photos arrivate dopo la prima versione (anche in SCHEMA, per i cataloghi nuovi)
+ADDED_COLUMNS = [("rotation", "INTEGER DEFAULT 0"), ("gps_lat", "REAL"), ("gps_lon", "REAL"),
+                 ("gps_read", "INTEGER DEFAULT 0"), ("place", "TEXT"), ("cam", "TEXT"), ("lens", "TEXT"),
+                 ("focal", "REAL"), ("focal35", "REAL"), ("fnum", "REAL"), ("expo", "REAL"),
+                 ("iso", "INTEGER"), ("shot_read", "INTEGER DEFAULT 0")]
+
+
 # Nomi assegnati dalle fotocamere/telefoni (da rinominare): _DSC0001, DSC_0001, IMG_1234,
 # _MG_1234, DSCF1234, DSCN1234, P1010001, DJI_0001, GOPR0001, GH010001, PXL_20230101_123456…
 CAMERA_NAME = re.compile(
@@ -101,26 +111,38 @@ class Catalog:
         self.write_lock = threading.RLock()
         with self.write_lock:
             self.db.executescript(SCHEMA)
+            # cataloghi creati prima che una colonna esistesse: la si aggiunge (dati intatti)
             cols = {r[1] for r in self.db.execute("PRAGMA table_info(photos)")}
-            if "rotation" not in cols:      # cataloghi creati con versioni precedenti
-                self.db.execute("ALTER TABLE photos ADD COLUMN rotation INTEGER DEFAULT 0")
-                self.db.commit()
-            if "gps_read" not in cols:
-                # posizione GPS; gps_read=1 quando il file è già stato letto (anche se senza posizione)
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_lat REAL")
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_lon REAL")
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_read INTEGER DEFAULT 0")
-                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_gps ON photos(gps_lat, gps_lon)")
-                self.db.commit()
-            if "place" not in cols:         # nome del luogo dalle coordinate (luoghi.py)
-                self.db.execute("ALTER TABLE photos ADD COLUMN place TEXT")
-                self.db.commit()
+            for col, typ in ADDED_COLUMNS:
+                if col not in cols:
+                    self.db.execute(f"ALTER TABLE photos ADD COLUMN {col} {typ}")
+            for ix in ("ix_photos_gps ON photos(gps_lat, gps_lon)", "ix_photos_cam ON photos(cam)",
+                       "ix_photos_lens ON photos(lens)"):
+                self.db.execute(f"CREATE INDEX IF NOT EXISTS {ix}")
+            self.db.execute("DROP INDEX IF EXISTS ix_photos_stem")   # non più usato (coppie JPG + RAW in Python)
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
-            # nome senza estensione per cartella: trova subito il gemello JPG/RAW (server.pair_query).
-            # L'espressione deve restare identica a quella usata nelle query.
-            self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_stem ON photos(folder_id, "
-                            "lower(substr(filename, 1, length(filename) - length(ext) - 1)))")
+            self._normalize_shot()
             self.db.commit()
+
+    def _normalize_shot(self):
+        """Una volta sola: nomi di obiettivi e fotocamere già letti resi uniformi (virgole nei
+        decimali, marchi con il nome lungo), così lo stesso obiettivo non compare due volte nei filtri."""
+        from exif import lens_name, MAKES
+        db = self.db
+        if db.execute("SELECT v FROM meta WHERE k='shotnames'").fetchone():
+            return
+        for (lens,) in db.execute("SELECT DISTINCT lens FROM photos WHERE lens LIKE '%,%'").fetchall():
+            db.execute("UPDATE photos SET lens=? WHERE lens=?", (lens_name(lens) or None, lens))
+        for (cam,) in db.execute("SELECT DISTINCT cam FROM photos WHERE cam IS NOT NULL").fetchall():
+            for long, short in MAKES.items():
+                if long != short.lower() and cam.lower().startswith(long + " "):
+                    rest = cam[len(long) + 1:]
+                    if rest.lower().startswith(short.lower() + " "):     # «Insta360 insta360 X3»
+                        rest = rest[len(short) + 1:]
+                    db.execute("UPDATE photos SET cam=? WHERE cam=?", (f"{short} {rest}", cam))
+                    break
+        db.execute("INSERT OR REPLACE INTO meta VALUES('shotnames', '1')")
+        db.commit()
 
     @property
     def db(self):
@@ -270,14 +292,17 @@ class Catalog:
                 fid = self.ensure_folder(root_id, rel, cache)
                 db.execute(
                     """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime,
-                       capture_time, width, height, orientation, added_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                       capture_time, width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                       cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (fid, name, ext, size, mtime, cap, ex.get("width"), ex.get("height"),
-                     ex.get("orientation"), now()))
+                     ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex),
+                     *shot_row(ext, ex)))
             for size, mtime, pid, cap, full, ext in updates:
                 if not cap:
                     cap = read_meta(full, ext).get("capture")
-                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=? WHERE id=?",
+                # file cambiato (es. salvato di nuovo da Photoshop): i dati di scatto si rileggono
+                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?, shot_read=0 WHERE id=?",
                            (size, mtime, cap, pid))
             missing = [r["id"] for k, r in known.items() if k not in seen]
             found_again = [r["id"] for k, r in known.items() if k in seen]
@@ -376,10 +401,11 @@ class Catalog:
             fid = self.ensure_folder(root_id, rel)
             cur = self.db.execute(
                 """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime, capture_time,
-                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                   cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (fid, name, ext, st.st_size, st.st_mtime, cap, ex.get("width"), ex.get("height"),
-                 ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex)))
+                 ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex), *shot_row(ext, ex)))
             self.db.commit()
             return cur.lastrowid if cur.rowcount else None
 
@@ -426,10 +452,11 @@ class Catalog:
             ts = now()
             db.executemany(
                 """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime, capture_time,
-                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                   cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 [(fid, name, ext, size, mt, cap, ex.get("width"), ex.get("height"),
-                  ex.get("orientation"), ts, ex.get("lat"), ex.get("lon"), gps_done(ext, ex))
+                  ex.get("orientation"), ts, ex.get("lat"), ex.get("lon"), gps_done(ext, ex), *shot_row(ext, ex))
                  for name, ext, size, mt, cap, ex in new])
             db.executemany("UPDATE photos SET missing=0 WHERE id=?", [(i,) for i in back])
             db.executemany("UPDATE photos SET missing=1 WHERE id=?", [(i,) for i in gone])
@@ -439,10 +466,25 @@ class Catalog:
 
 def read_meta(full, ext):
     if ext in EXIF_EXT:
-        return read_exif(full)
+        return read_exif(full, shooting=True)
     if ext in QT_EXT:
         return read_video(full)
     return {}
+
+
+SHOT_COLS = ("cam", "lens", "focal", "focal35", "fnum", "expo", "iso")
+
+
+def shot_row(ext, ex):
+    """Dati di scatto letti all'importazione (JPEG e RAW basati su TIFF) + shot_read; per gli
+    altri formati restano da leggere in background (server.start_gps_job)."""
+    if ext in EXIF_EXT and ex:
+        v = shot_values(ex)
+        # senza fotocamera nei primi KB del file (o lente mancante) ci riprova il lavoro in background
+        return tuple(v[c] for c in SHOT_COLS) + (1 if v["cam"] else 0,)
+    if ext in VIDEO_EXT:
+        return (None,) * 7 + (1,)
+    return (None,) * 7 + (0,)
 
 
 def gps_done(ext, ex):

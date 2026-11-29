@@ -1,11 +1,13 @@
 """Gestione dei file: ricerca duplicati ed eliminazione dal disco.
 
 Duplicati
-  - candidati: stesso nome (il confronto si fa solo tra questi, quindi è veloce);
+  - candidati: stesso nome OPPURE stessa dimensione (anche con nomi diversi): il contenuto
+    si legge solo per questi, quindi resta veloce anche con 170 000 foto;
   - "file vuoti": copie da 0 byte di un file che esiste integro altrove
     (tipico avanzo di uno spostamento interrotto): si possono eliminare senza perdite;
-  - "duplicati": copie con lo stesso nome e contenuto IDENTICO, verificato
-    leggendo i file (impronta SHA-1). Due file diversi non vengono mai confusi.
+  - "duplicati": copie con contenuto IDENTICO, anche con nomi diversi, verificato leggendo
+    i file (impronta SHA-1 dei primi 256 KB, poi del file intero). Due file diversi non
+    vengono mai confusi; lo stesso file raggiunto da due percorsi non conta come copia.
   Prima di eliminare una copia, raccolte, parole chiave, stelle, etichetta e
   bandierina vengono riunite sulla copia che resta: la catalogazione non si perde.
 
@@ -105,6 +107,7 @@ def find(cat, job):
             except OSError:
                 folder_birth[folder] = 0
         return {"id": r["id"], "name": r["filename"], "path": path, "size": st.st_size,
+                "ino": (st.st_dev, st.st_ino),
                 "folder": "/".join(x for x in (r["root_name"], r["rel_path"]) if x),
                 "added": r["added_at"], "capture": r["capture_time"], "rating": r["rating"] or 0,
                 "label": r["label"], "flag": r["flag"] or 0, "nc": r["nc"], "nk": r["nk"],
@@ -113,13 +116,13 @@ def find(cat, job):
                 "fbirth": folder_birth[folder]}
 
     groups, empties, orphans = [], [], []
+    # 3. file vuoti: copie da 0 byte di un file con lo stesso nome
     names = list(by_name.items())
     for n, (_, rows) in enumerate(names):
         if job.cancelled:
             return {"duplicates": True, "interrotta": True}
-        if n % 20 == 0:
-            job.update(n, f"Confronto dei contenuti: {n:,} / {len(names):,} nomi".replace(",", "."),
-                       total=len(names))
+        if n % 50 == 0:
+            job.update(n, f"File vuoti: {n:,} / {len(names):,} nomi".replace(",", "."), total=len(names))
         ms = [m for m in (member(r) for r in rows) if m]
         good = [m for m in ms if m["size"] > 0]
         for m in ms:
@@ -129,10 +132,35 @@ def find(cat, job):
                     empties.append({"gid": f"e{m['id']}", "empty": m, "good": best})
                 else:
                     orphans.append(m)
-        # duplicati veri: stessa dimensione, poi stesso contenuto
-        by_size = {}
-        for m in good:
-            by_size.setdefault(m["size"], []).append(m)
+
+    # 4. duplicati veri: stessa dimensione (qualunque nome), poi stesso contenuto
+    job.update(0, "Ricerca dei file con la stessa dimensione…", total=0)
+    same_size = db.execute("""
+        SELECT p.id, lower(p.filename) AS k, p.filename, p.size, p.added_at, p.capture_time,
+               p.rating, p.label, p.flag, r.path AS root, r.name AS root_name, f.rel_path,
+               (SELECT count(*) FROM collection_photos cp WHERE cp.photo_id=p.id) AS nc,
+               (SELECT count(*) FROM photo_keywords pk WHERE pk.photo_id=p.id) AS nk
+        FROM photos p JOIN folders f ON f.id=p.folder_id JOIN roots r ON r.id=f.root_id
+        WHERE p.missing=0 AND p.size > 0 AND p.size IN
+              (SELECT size FROM photos WHERE missing=0 AND size > 0 GROUP BY size HAVING count(*)>1)
+        ORDER BY p.size, p.id""").fetchall()
+    by_dbsize = {}
+    for r in same_size:
+        by_dbsize.setdefault(r["size"], []).append(r)
+    sizes = list(by_dbsize.values())
+    for n, rows in enumerate(sizes):
+        if job.cancelled:
+            return {"duplicates": True, "interrotta": True}
+        if n % 20 == 0:
+            job.update(n, f"Confronto dei contenuti: {n:,} / {len(sizes):,} gruppi".replace(",", "."),
+                       total=len(sizes))
+        # dimensione vera (quella nel catalogo può essere vecchia); lo stesso file raggiunto
+        # da due percorsi (cartelle principali una dentro l'altra) conta una volta sola
+        by_size, seen = {}, set()
+        for m in (member(r) for r in rows):
+            if m and m["size"] > 0 and m["ino"] not in seen:
+                seen.add(m["ino"])
+                by_size.setdefault(m["size"], []).append(m)
         for same in by_size.values():
             if len(same) < 2:
                 continue
@@ -153,11 +181,20 @@ def find(cat, job):
                         pass
                 for ident in by_full.values():
                     if len(ident) >= 2:
-                        groups.append({"gid": f"g{ident[0]['id']}", "members": ident, "size": ident[0]["size"]})
+                        groups.append({"gid": f"g{ident[0]['id']}", "members": ident, "size": ident[0]["size"],
+                                       "names": len({m["name"].lower() for m in ident}) > 1})
+    for g in groups:                      # niente "ino" verso l'interfaccia
+        for m in g["members"]:
+            m.pop("ino", None)
+    for e in empties:
+        e["empty"].pop("ino", None); e["good"].pop("ino", None)
+    for m in orphans:
+        m.pop("ino", None)
 
     LAST.update({"groups": groups, "empties": empties, "orphans": orphans})
     return {"duplicates": True, "gruppi": len(groups), "vuoti": len(empties), "orfani": len(orphans),
-            "copie": sum(len(g["members"]) - 1 for g in groups)}
+            "copie": sum(len(g["members"]) - 1 for g in groups),
+            "nomi_diversi": sum(1 for g in groups if g["names"])}
 
 
 # ---------------------------------------------------------------- operazioni comuni
@@ -192,6 +229,9 @@ def _merge_into(db, keep, other):
                   SELECT collection_id, ?, added_at FROM collection_photos WHERE photo_id=?""", (keep, other))
     db.execute("""INSERT OR IGNORE INTO photo_keywords(photo_id, keyword_id)
                   SELECT ?, keyword_id FROM photo_keywords WHERE photo_id=?""", (keep, other))
+    # pile: la copia tenuta prende il posto di quella eliminata
+    db.execute("UPDATE stacks SET cover_id=? WHERE cover_id=?", (keep, other))
+    db.execute("UPDATE OR IGNORE stack_photos SET photo_id=? WHERE photo_id=?", (keep, other))
     o = db.execute("SELECT rating, label, flag FROM photos WHERE id=?", (other,)).fetchone()
     if o:
         db.execute("""UPDATE photos SET rating=max(COALESCE(rating,0), ?), label=COALESCE(label, ?),
@@ -233,7 +273,8 @@ def apply(cat, thumb_dir, plan, job):
                 # verifica finale: si elimina solo una copia vuota o della stessa dimensione
                 if keep and size not in (0, keep_size):
                     raise ValueError("il file è cambiato dopo la ricerca: non eliminato")
-                if keep and path and os.path.abspath(path) == os.path.abspath(keep_path):
+                if keep and path and (os.path.abspath(path) == os.path.abspath(keep_path) or
+                                      (size and os.path.samefile(path, keep_path))):
                     raise ValueError("è lo stesso file della copia da tenere")
                 with cat.write_lock:
                     if keep:

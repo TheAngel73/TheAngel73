@@ -227,3 +227,56 @@ def read_video_date(path):
     except (OSError, struct.error, IndexError, OverflowError, ValueError):
         return None
     return None
+
+
+# ---------------------------------------------------------------- dati di scatto per il catalogo
+MAKES = {"nikon corporation": "Nikon", "nikon": "Nikon", "canon": "Canon", "sony": "Sony",
+         "fujifilm": "Fujifilm", "olympus imaging corp.": "Olympus", "olympus corporation": "Olympus",
+         "om digital solutions": "OM System", "panasonic": "Panasonic", "pentax": "Pentax",
+         "ricoh imaging company, ltd.": "Ricoh", "leica camera ag": "Leica", "apple": "Apple",
+         "samsung": "Samsung", "dji": "DJI", "gopro": "GoPro", "hasselblad": "Hasselblad",
+         "sigma": "Sigma", "google": "Google", "xiaomi": "Xiaomi", "huawei": "Huawei",
+         "olympus optical co.,ltd": "Olympus", "olympus optical co., ltd": "Olympus", "lge": "LG",
+         "arashi vision": "Insta360", "eastman kodak company": "Kodak", "minolta co., ltd.": "Minolta",
+         "konica minolta camera, inc.": "Konica Minolta", "casio computer co.,ltd.": "Casio",
+         "samsung techwin": "Samsung", "fujifilm corporation": "Fujifilm", "motorola": "Motorola"}
+
+
+def camera_name(make, model):
+    make = (str(make or "")).strip().strip("\0")
+    model = (str(model or "")).strip().strip("\0")
+    nice = MAKES.get(make.lower(), make.title() if make.isupper() else make)
+    if not model:
+        return nice or None
+    first = nice.split()[0] if nice else ""
+    if first and model.lower().startswith(first.lower()):
+        return first + model[len(first):]          # «NIKON Z 6_2» -> «Nikon Z 6_2»
+    if nice:
+        return f"{nice} {model}"
+    return model
+
+
+def _num(v):
+    try:
+        f = float(v)
+        return f if f > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def lens_name(lens):
+    """Stesso obiettivo, stesso nome: «35,0 mm f/1,8» (decimali con la virgola da ImageIO) -> «35.0 mm f/1.8»."""
+    lens = str(lens or "").strip().strip("\0")
+    if lens in ("----", "0.0 mm f/0.0", "0,0 mm f/0,0"):
+        return ""
+    return re.sub(r"(\d),(\d)", r"\1.\2", lens)
+
+
+def shot_values(raw):
+    """Valori da salvare nel catalogo: cam, lens (testo), focal, focal35, fnum, expo (s), iso."""
+    lens = lens_name(raw.get("lens"))
+    iso = _num(raw.get("iso"))
+    return {"cam": camera_name(raw.get("make"), raw.get("model")), "lens": lens or None,
+            "focal": _num(raw.get("focal")), "focal35": _num(raw.get("focal35")),
+            "fnum": _num(raw.get("fnumber")), "expo": _num(raw.get("exposure")),
+            "iso": int(iso) if iso else None}

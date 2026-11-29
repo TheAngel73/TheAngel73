@@ -1,4 +1,4 @@
-// fcimg — piccolo convertitore di immagini per FotoCatalogo (usa ImageIO di macOS).
+// fcimg — piccolo convertitore di immagini per Provinia (usa ImageIO di macOS).
 //
 //   fcimg tojpeg <sorgente> <destinazione> [qualità 0-1]
 //       Converte in JPEG alle dimensioni originali (usato per PNG -> JPEG).

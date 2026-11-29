@@ -1,6 +1,6 @@
 # Provinia
 
-*(fino a novembre 2026 si chiamava FotoCatalogo)* · Versione corrente e novità: [`NOVITA.md`](NOVITA.md)
+Versione corrente e novità: [`NOVITA.md`](NOVITA.md)
 
 Catalogo foto per Mac, pensato per sostituire la **Libreria** di Lightroom quando
 le foto si modificano in Photoshop. Non ha strumenti di sviluppo o ritocco: solo
@@ -12,8 +12,11 @@ catalogazione.
 - **Dati di scatto** nel pannello a destra: fotocamera, obiettivo, focale, tempo, apertura,
   ISO (quando presenti nel file) e data dell'ultima modifica del file
 - **Parole chiave**, **etichette colore**, **bandierine** (scelta/scartata)
-- Ricerca per nome file, parola chiave, cartella o luogo, con filtri per etichetta, bandierina, anno, formato
-  e per **luogo** sulla mappa delle foto con posizione GPS
+- Ricerca per nome file, parola chiave, cartella, luogo, fotocamera o obiettivo, e un pannello
+  **Filtri** per etichetta, bandierina, formato, anno, **luogo** sulla mappa e **dati di scatto**
+  (fotocamera, obiettivo, focale, apertura, tempo, ISO)
+- **JPG ritoccati e RAW** con lo stesso nome visti come una foto sola, **pile** di foto nelle
+  raccolte (es. un montaggio e le sue foto di partenza), **Annulla e Ripeti** (⌘Z / ⇧⌘Z)
 - **Importazione dal catalogo Lightroom** (`.lrcat`): cartelle, raccolte, set,
   parole chiave, etichette e bandierine, e **esportazione verso Lightroom**
 - **Apri in Photoshop** (⌘E) e **Mostra nel Finder** (⌘R)
@@ -81,7 +84,7 @@ l'interfaccia nel browser (con le stesse funzioni, menu col tasto destro compres
    (pallino rosso accanto alla cartella), usa **Libreria › Cambia percorso del NAS…**.
 5. Fai clic su **⟳** accanto a ogni cartella per sincronizzare: legge dimensioni e
    date dei file e trova foto aggiunte dopo l'ultimo uso di Lightroom.
-6. Facoltativo: **Libreria › Genera anteprime della vista corrente** (con «Tutte le foto»
+6. Facoltativo: **Libreria › Genera anteprime della vista** (con «Tutte le foto»
    selezionato) per creare tutte le miniature in anticipo. Con 170 000 foto può
    richiedere diverse ore: conviene lanciarlo la sera. Altrimenti le miniature
    vengono create man mano che scorri.
@@ -100,7 +103,7 @@ il tuo lavoro.
    **Aggiungi** (le foto restano dove sono). Aspetta la fine e **chiudi Lightroom**.
    Le cartelle da aggiungere sono elencate nella finestra dell'esportazione: devono essere
    le stesse di Provinia, con lo stesso percorso, altrimenti quelle foto vengono saltate.
-2. In Provinia: **Libreria › Esporta nel catalogo Lightroom…** e scegli quel `.lrcat`.
+2. In Provinia: **Esporta › Nel catalogo Lightroom…** e scegli quel `.lrcat`.
 3. Provinia fa una **copia di sicurezza** accanto («… (prima di Provinia data ora).lrcat»)
    e poi riporta nel catalogo etichette colore, bandierine, rotazioni, parole
    chiave, raccolte e set. Alla fine dice quante foto ha aggiornato e quali cartelle
@@ -121,9 +124,11 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Etichette / bandierine | **6 7 8 9** / **P X U** |
 | Vista ingrandita | doppio clic, **Spazio** o **Invio**, poi **← →** |
 | Ritrovare le foto scelte in un'altra cartella o raccolta | seleziona le foto e clicca su un'altra cartella o raccolta: restano selezionate quelle presenti anche lì (es. raccolta «Pippo» → cartella «Vacanza con Pippo») |
-| JPG ritoccato e RAW con lo stesso nome | si vedono come **una foto sola** (il JPG) con le etichette **JPG DNG** in basso; nel pannello «Anche in DNG» apre il RAW, nella vista ingrandita **V** o il pulsante JPG/DNG passa dall'uno all'altro. Etichette, bandierine, raccolte, parole chiave, rotazione, rinomina, spostamento ed eliminazione valgono per tutti e due; Photoshop ed esportazione per quello mostrato. Si disattiva da **Libreria › JPG e RAW con lo stesso nome insieme** |
+| JPG ritoccato e RAW con lo stesso nome | si vedono come **una foto sola** (il JPG) con le etichette **JPG DNG** in basso; nel pannello «Anche in DNG» apre il RAW, nella vista ingrandita **V** o il pulsante JPG/DNG passa dall'uno all'altro. Etichette, bandierine, raccolte, parole chiave, rotazione, rinomina, spostamento ed eliminazione valgono per tutti e due; Photoshop ed esportazione per quello mostrato. Si disattiva con l'interruttore **Libreria › JPG e RAW insieme** |
 | Pile (solo nelle raccolte) | seleziona il JPG di un montaggio e le foto di partenza, poi tasto destro › **Crea pila** (**⌘G**): nella raccolta resta solo la copertina (il JPG) con il numero di foto. Nel pannello le miniature dei componenti (clic: Photoshop) e **Mostra le foto della pila**; nella vista ingrandita le miniature nella barra in basso. Dal tasto destro: **Usa come copertina**, **Sciogli pila**. Togliendo la copertina dalla raccolta esce tutta la pila. Nelle cartelle e nelle altre raccolte le foto si vedono normalmente |
 | Annullare e ripetere | **⌘Z** annulla l'ultima operazione, e ripetendolo quelle prima (fino a 50); **⇧⌘Z** le rifà. Si torna nella cartella o raccolta in cui era stata fatta, con le foto interessate selezionate. Vale per: etichette, bandierine, rotazioni, parole chiave, foto aggiunte o tolte da una raccolta, raccolte create, modificate o eliminate, pile, **rinomine e spostamenti dei file** (che tornano con il nome e nella cartella di prima). Non si annullano eliminazioni dal disco e conversioni. Una nuova operazione cancella quelle da ripetere; il registro si svuota chiudendo l'app o cambiando catalogo |
+| Filtrare | pulsante **Filtri** in alto: etichetta, bandierina, formato, anno, luogo e **dati di scatto** (fotocamera, obiettivo, focale, apertura, tempo, ISO), ognuno con il numero di foto. I filtri attivi compaiono sotto il titolo con la ✕. La ricerca trova anche fotocamera e obiettivo (es. «tamron», «D610»). I dati di scatto delle foto già in catalogo si leggono in background la prima volta (lavoro «Dati delle foto») |
+| Esportare | pulsante **Esporta**: foto selezionate o tutta la vista in JPEG, raccolta così com'è (originali con le cartelle), nel catalogo Lightroom |
 | Saltare a una foto vicina | nella vista ingrandita porta il mouse sulla barra in basso: compare la **striscia delle foto vicine** (rotellina per scorrerla, clic per aprire). Tornando sulla foto sparisce dopo un paio di secondi |
 | Zoom nella vista ingrandita | **clic** (o **Z**): adatta ↔ 100% · **doppio clic** o **Esc**: torna alla griglia · **rotellina** o pizzico sul trackpad · **+ −** · trascina per spostarti |
 | Selezionare tutto | **⌘A** |
@@ -133,7 +138,7 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Ruotare | **⌘←** / **⌘→** (anche ⌘[ e ⌘]), tasto destro, pannello a destra o ⟲ ⟳ nella vista ingrandita |
 | Schiarire o scurire per vedere meglio | cursore ☀ nella vista ingrandita (da −3 a +3 EV); solo a video, il file non cambia. Resta uguale scorrendo le foto, doppio clic per azzerare, si azzera chiudendo la vista |
 | Allargare il pannello di sinistra | trascina il suo bordo destro (da 200 px in su); doppio clic sul bordo per la larghezza normale. La larghezza viene ricordata |
-| Esportare in JPEG | **⇧⌘E** sulla selezione, oppure tasto destro su cartella o raccolta › Esporta in JPEG… |
+| Esportare in JPEG | **⇧⌘E** o **Esporta › Foto selezionate…**; tutta la vista con **Esporta › (nome della vista)…**, oppure tasto destro su cartella o raccolta › Esporta in JPEG… |
 | Importare dal desktop | trascina file o cartelle dal Finder su una cartella della barra laterale (o sulla griglia della cartella aperta) |
 | Spostare foto | trascinale su una cartella, oppure tasto destro › Sposta in… |
 | Rinominare una foto | **clic sul nome** della foto già selezionata (come nel Finder), oppure **F2**, oppure clic sul nome nel pannello a destra · **Invio** conferma, **Esc** annulla |
@@ -142,7 +147,7 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Copiare foto negli appunti | **⌘C** sulle foto selezionate, poi **⌘V** nel Finder, in Mail, Messaggi, Photoshop… (solo nell'app) |
 | Cercare per luogo | pulsante **Luogo** in alto (o **Vista › Mappa dei luoghi…**, ⌥⌘M): clic su un cerchio, oppure **⇧ + trascina** per un'area, oppure «Mostra le foto di quest'area» |
 | Eliminare tutte le scartate | **Libreria › Elimina dal disco tutte le scartate…**, oppure **Catalogo › Scartate** › Elimina tutte dal disco… |
-| Salvare una raccolta | tasto destro su una raccolta o un set › **Salva raccolta…** |
+| Salvare una raccolta | **Esporta › Raccolta così com'è…**, oppure tasto destro su una raccolta o un set › **Salva raccolta…** |
 | Tutte le altre azioni | **tasto destro** su foto, raccolte, cartelle e parole chiave |
 
 ## Conversione (RAW → DNG, PNG → JPEG)
@@ -165,8 +170,10 @@ Converti tutti (RAW e PNG)…**, oppure menu **Foto** dell'app.
 
 **Libreria › Trova duplicati…** (anche dal menu dell'app):
 
-- confronta le foto con lo stesso nome in cartelle diverse e ne verifica il **contenuto**
-  (impronta SHA-1): sono duplicati solo i file identici byte per byte;
+- confronta le foto con lo stesso nome **oppure con la stessa dimensione**, quindi anche le
+  **copie identiche con nomi diversi**, e ne verifica il **contenuto** (impronta SHA-1): sono
+  duplicati solo i file identici byte per byte. I gruppi con nomi diversi sono segnati
+  «nomi diversi» e ogni copia mostra il suo nome;
 - trova anche i **file vuoti** (0 byte) che hanno una copia integra altrove, tipici di uno
   spostamento interrotto;
 - nella revisione ogni gruppo ha una copia proposta **da tenere**: mai vuota o nascosta,
@@ -193,7 +200,8 @@ un'area; **Mostra le foto di quest'area** usa ciò che si vede. L'area diventa u
 altri: il pulsante si colora e la ✕ in alto lo toglie. Nel pannello informazioni, le foto con
 posizione hanno la riga **Posizione** con «Sulla mappa» e «Apri in Mappe».
 Le posizioni si leggono dai file (JPEG, RAW, HEIC, video di smartphone…). Per le foto già in
-catalogo la lettura avviene una volta, in background («Posizioni GPS» nella barra in basso):
+catalogo la lettura avviene una volta, in background («Dati delle foto» nella barra in basso,
+insieme ai dati di scatto):
 si può interrompere e riprende da dove era rimasta. La mappa funziona senza internet.
 
 **Nomi dei luoghi**: dalle coordinate si ricava la località più vicina, anche piccola (tutte quelle
@@ -325,33 +333,11 @@ Si richiude da solo quando passi a un altro catalogo o chiudi l'app, oppure subi
 
 La prima volta macOS chiede il permesso di accedere alla cartella Documenti: concedilo.
 
-Alla prima apertura di questa versione, il catalogo creato con la versione precedente
-viene spostato automaticamente in `Documenti/Provinia/Catalogo principale`.
-
-**Cambio di nome**: alla prima apertura di Provinia la cartella `Documenti/FotoCatalogo`
-diventa `Documenti/Provinia` (e così le impostazioni in *Libreria/Application Support*):
-cataloghi, password e preferenze restano quelli di prima. La vecchia `FotoCatalogo.app`
-in Applicazioni viene sostituita da `Provinia.app` quando ricostruisci l'app.
-
 ## Backup
 
 Basta copiare la cartella `Documenti/Provinia` (con l'app chiusa), oppure lasciare
 che se ne occupi Time Machine. Un catalogo protetto resta cifrato anche nel backup.
 
-## Struttura del codice
+## Per chi sviluppa
 
-| File | Contenuto |
-|---|---|
-| `server.py` | server web locale e API |
-| `catalog.py` | database SQLite e scansione delle cartelle |
-| `catalogs.py` | più cataloghi, cataloghi protetti (immagini cifrate) |
-| `lightroom.py` | importazione da `.lrcat` |
-| `thumbs.py` | miniature (QuickLook/sips su macOS) |
-| `exif.py` | lettura della data di scatto da JPEG e RAW |
-| `conversione.py` | conversione RAW → DNG e PNG → JPEG |
-| `gestione_file.py` | ricerca duplicati ed eliminazione dal disco |
-| `esporta.py` | esportazione in JPEG |
-| `static/` | interfaccia (HTML, CSS, JavaScript) |
-| `mac/` | app nativa per macOS (Swift), convertitore/esportatore `fcimg` e script `crea_app.sh` |
-
-Per chi sviluppa: architettura, decisioni e prove sono descritte in `SVILUPPO.md`.
+Architettura, file del codice, decisioni e prove sono descritte in `SVILUPPO.md`.
