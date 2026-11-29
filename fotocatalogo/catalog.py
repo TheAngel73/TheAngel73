@@ -9,7 +9,7 @@ import threading
 import time
 import unicodedata
 
-from exif import read_exif, read_video
+from exif import read_exif, read_video, shot_values
 
 PHOTO_EXT = {
     "jpg", "jpeg", "jpe", "png", "tif", "tiff", "psd", "psb", "heic", "heif",
@@ -114,6 +114,15 @@ class Catalog:
                 self.db.commit()
             if "place" not in cols:         # nome del luogo dalle coordinate (luoghi.py)
                 self.db.execute("ALTER TABLE photos ADD COLUMN place TEXT")
+                self.db.commit()
+            if "shot_read" not in cols:
+                # dati di scatto per filtri e ricerca; shot_read=1 quando il file è già stato letto
+                for c, t in (("cam", "TEXT"), ("lens", "TEXT"), ("focal", "REAL"), ("focal35", "REAL"),
+                             ("fnum", "REAL"), ("expo", "REAL"), ("iso", "INTEGER")):
+                    self.db.execute(f"ALTER TABLE photos ADD COLUMN {c} {t}")
+                self.db.execute("ALTER TABLE photos ADD COLUMN shot_read INTEGER DEFAULT 0")
+                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_cam ON photos(cam)")
+                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_lens ON photos(lens)")
                 self.db.commit()
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
             # nome senza estensione per cartella: trova subito il gemello JPG/RAW (server.pair_query).
@@ -270,14 +279,17 @@ class Catalog:
                 fid = self.ensure_folder(root_id, rel, cache)
                 db.execute(
                     """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime,
-                       capture_time, width, height, orientation, added_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                       capture_time, width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                       cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (fid, name, ext, size, mtime, cap, ex.get("width"), ex.get("height"),
-                     ex.get("orientation"), now()))
+                     ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex),
+                     *shot_row(ext, ex)))
             for size, mtime, pid, cap, full, ext in updates:
                 if not cap:
                     cap = read_meta(full, ext).get("capture")
-                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=? WHERE id=?",
+                # file cambiato (es. salvato di nuovo da Photoshop): i dati di scatto si rileggono
+                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?, shot_read=0 WHERE id=?",
                            (size, mtime, cap, pid))
             missing = [r["id"] for k, r in known.items() if k not in seen]
             found_again = [r["id"] for k, r in known.items() if k in seen]
@@ -376,10 +388,11 @@ class Catalog:
             fid = self.ensure_folder(root_id, rel)
             cur = self.db.execute(
                 """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime, capture_time,
-                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                   cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (fid, name, ext, st.st_size, st.st_mtime, cap, ex.get("width"), ex.get("height"),
-                 ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex)))
+                 ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex), *shot_row(ext, ex)))
             self.db.commit()
             return cur.lastrowid if cur.rowcount else None
 
@@ -426,10 +439,11 @@ class Catalog:
             ts = now()
             db.executemany(
                 """INSERT OR IGNORE INTO photos(folder_id, filename, ext, size, mtime, capture_time,
-                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   width, height, orientation, added_at, gps_lat, gps_lon, gps_read,
+                   cam, lens, focal, focal35, fnum, expo, iso, shot_read)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 [(fid, name, ext, size, mt, cap, ex.get("width"), ex.get("height"),
-                  ex.get("orientation"), ts, ex.get("lat"), ex.get("lon"), gps_done(ext, ex))
+                  ex.get("orientation"), ts, ex.get("lat"), ex.get("lon"), gps_done(ext, ex), *shot_row(ext, ex))
                  for name, ext, size, mt, cap, ex in new])
             db.executemany("UPDATE photos SET missing=0 WHERE id=?", [(i,) for i in back])
             db.executemany("UPDATE photos SET missing=1 WHERE id=?", [(i,) for i in gone])
@@ -439,10 +453,25 @@ class Catalog:
 
 def read_meta(full, ext):
     if ext in EXIF_EXT:
-        return read_exif(full)
+        return read_exif(full, shooting=True)
     if ext in QT_EXT:
         return read_video(full)
     return {}
+
+
+SHOT_COLS = ("cam", "lens", "focal", "focal35", "fnum", "expo", "iso")
+
+
+def shot_row(ext, ex):
+    """Dati di scatto letti all'importazione (JPEG e RAW basati su TIFF) + shot_read; per gli
+    altri formati restano da leggere in background (server.start_gps_job)."""
+    if ext in EXIF_EXT and ex:
+        v = shot_values(ex)
+        # senza fotocamera nei primi KB del file (o lente mancante) ci riprova il lavoro in background
+        return tuple(v[c] for c in SHOT_COLS) + (1 if v["cam"] else 0,)
+    if ext in VIDEO_EXT:
+        return (None,) * 7 + (1,)
+    return (None,) * 7 + (0,)
 
 
 def gps_done(ext, ex):

@@ -144,7 +144,47 @@ def read_gps(path, ext):
 
 
 def gps_pending():
-    return cat.db.execute("SELECT count(*) FROM photos WHERE gps_read=0 AND missing=0").fetchone()[0]
+    return cat.db.execute("SELECT count(*) FROM photos WHERE (gps_read=0 OR shot_read=0) AND missing=0").fetchone()[0]
+
+
+def read_photo_data(path, ext, need_gps=True, need_shot=True):
+    """(posizione o None, dati di scatto o None) in un'unica lettura del file: lettore interno per
+    JPEG e RAW TIFF (veloce), ImageIO (fcimg info) sul Mac per il resto o quando mancano dati."""
+    ext = (ext or "").lower()
+    pos, shot = None, None
+    if ext in QT_EXT:
+        ex = exif.read_video(path)
+        return ((ex["lat"], ex["lon"]) if "lat" in ex else None), {}
+    if ext in VIDEO_EXT:
+        return None, {}
+    helper = thumbs.find_imghelper()
+    if ext in EXIF_EXT:
+        ex = exif.read_exif(path, shooting=True, head=128 * 1024)
+        if ex.get("gps_beyond") and need_gps:
+            ex = exif.read_exif(path, shooting=True, head=4 * 1024 * 1024)
+        if "lat" in ex:
+            pos = (ex["lat"], ex["lon"])
+        shot = exif.shot_values(ex)
+        complete = shot["cam"] and (shot["lens"] or not need_shot)
+        if (complete and (pos or not need_gps or ext not in ("tif", "tiff"))) or not helper:
+            return pos, shot
+    if not helper:
+        return pos, shot or {}
+    try:
+        r = subprocess.run([helper, "info", path], capture_output=True, timeout=20)
+        d = json.loads(r.stdout or b"{}") if r.returncode == 0 else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        d = {}
+    if not pos and isinstance(d.get("lat"), (int, float)) and isinstance(d.get("lon"), (int, float)):
+        pos = (round(d["lat"], 6), round(d["lon"], 6))
+    hs = exif.shot_values(d) if d else {}
+    if shot:                                  # completa i dati del lettore interno
+        for k, v in hs.items():
+            if shot.get(k) is None and v is not None:
+                shot[k] = v
+    else:
+        shot = hs
+    return pos, shot
 
 
 def places_pending(c):
@@ -175,7 +215,7 @@ def fill_places(c, job=None):
 def start_gps_job():
     """Legge in background le posizioni delle foto non ancora lette (es. un catalogo creato
     prima di questa funzione). Si può interrompere: riprende da dove era rimasto."""
-    if cat is None or any(j.label == "Posizioni GPS" and j.status == "running" for j in JOBS.values()):
+    if cat is None or any(j.label == "Dati delle foto" and j.status == "running" for j in JOBS.values()):
         return
     if not gps_pending() and not places_pending(cat):
         return
@@ -183,19 +223,24 @@ def start_gps_job():
 
     def run(job):
         fill_places(job_cat, job)
-        rows = job_cat.db.execute("""SELECT id, ext FROM photos WHERE gps_read=0 AND missing=0
+        rows = job_cat.db.execute("""SELECT id, ext, gps_read, shot_read FROM photos
+                                     WHERE (gps_read=0 OR shot_read=0) AND missing=0
                                      ORDER BY capture_time DESC""").fetchall()
-        total, found, batch = len(rows), 0, []
+        total, found, batch_g, batch_s = len(rows), 0, [], []
+        SC = ("cam", "lens", "focal", "focal35", "fnum", "expo", "iso")
 
         def flush():
-            if batch:
-                with job_cat.write_lock:
-                    job_cat.db.executemany("UPDATE photos SET gps_lat=?, gps_lon=?, place=?, gps_read=1 WHERE id=?", batch)
-                    job_cat.db.commit()
-                batch.clear()
-        job.update(0, f"Posizioni GPS: 0 / {total}", total=total)
-        print(f"Posizioni GPS: inizio, {total} foto da leggere", flush=True)
-        for n, (pid, ext) in enumerate(rows, 1):
+            with job_cat.write_lock:
+                if batch_g:
+                    job_cat.db.executemany("UPDATE photos SET gps_lat=?, gps_lon=?, place=?, gps_read=1 WHERE id=?", batch_g)
+                if batch_s:
+                    job_cat.db.executemany(f"UPDATE photos SET {', '.join(c + '=?' for c in SC)}, shot_read=1 WHERE id=?", batch_s)
+                job_cat.db.commit()
+            batch_g.clear(); batch_s.clear()
+        job.update(0, f"Dati delle foto: 0 / {total}", total=total)
+        print(f"Dati delle foto (GPS e scatto): inizio, {total} foto da leggere", flush=True)
+        n = 0
+        for n, (pid, ext, g_read, s_read) in enumerate(rows, 1):
             if job.cancelled or job_cat.closed:
                 break
             thumbs.wait_viewer_idle()           # le miniature di chi guarda hanno la precedenza
@@ -203,25 +248,31 @@ def start_gps_job():
             try:
                 path = job_cat.photo_path(pid)
                 if path and os.path.exists(path):   # NAS scollegato: si riproverà la prossima volta
-                    pos = read_gps(path, ext)
-                    found += bool(pos)
-                    batch.append((pos[0] if pos else None, pos[1] if pos else None,
-                                  (luoghi.place_name(*pos) or "") if pos else None, pid))
+                    pos, shot = read_photo_data(path, ext, need_gps=not g_read, need_shot=not s_read)
+                    if not g_read:
+                        found += bool(pos)
+                        batch_g.append((pos[0] if pos else None, pos[1] if pos else None,
+                                        (luoghi.place_name(*pos) or "") if pos else None, pid))
+                    if not s_read:
+                        batch_s.append(tuple((shot or {}).get(c) for c in SC) + (pid,))
             except Exception as e:  # noqa: BLE001  un file strano non deve fermare tutto
-                print(f"Posizioni GPS: file saltato {path or pid}: {e!r}", flush=True)
-                batch.append((None, None, None, pid))
-            if len(batch) >= 200:
+                print(f"Dati delle foto: file saltato {path or pid}: {e!r}", flush=True)
+                if not g_read:
+                    batch_g.append((None, None, None, pid))
+                if not s_read:
+                    batch_s.append((None,) * len(SC) + (pid,))
+            if len(batch_g) + len(batch_s) >= 200:
                 flush()
             if n % 50 == 0 or n == total:
-                job.update(n, f"Posizioni GPS: {n} / {total} ({found} con posizione)")
+                job.update(n, f"Dati delle foto: {n} / {total}")
             if n % 5000 == 0:
-                print(f"Posizioni GPS: {n} / {total} ({found} con posizione)", flush=True)
+                print(f"Dati delle foto: {n} / {total} ({found} con posizione)", flush=True)
         flush()
         fill_places(job_cat, job)            # foto con posizione arrivate nel frattempo (importazioni)
-        print(f"Posizioni GPS: {'interrotta' if job.cancelled else 'fine'} dopo {n if rows else 0} foto, "
+        print(f"Dati delle foto: {'interrotta' if job.cancelled else 'fine'} dopo {n} foto, "
               f"{found} con posizione", flush=True)
         return {"gps": True, "lette": total, "trovate": found, "interrotta": job.cancelled}
-    job = start_job("Posizioni GPS", run, quick=True)
+    job = start_job("Dati delle foto", run, quick=True)
     job.cancellable = True
 
 
@@ -454,6 +505,62 @@ def collection_descendants(cid):
     return out
 
 
+# colonne dei filtri a intervallo (focale «equivalente» quando c'è: telefoni e sensori piccoli)
+SHOT_RANGES = {"focal": "COALESCE(p.focal35, p.focal)", "iso": "p.iso", "fnum": "p.fnum", "expo": "p.expo"}
+# fasce dei filtri: (etichetta, minimo incluso, massimo escluso)
+SHOT_BUCKETS = {
+    "focal": [("fino a 20 mm", 0, 20.5), ("21–35 mm", 20.5, 35.5), ("36–70 mm", 35.5, 70.5),
+              ("71–135 mm", 70.5, 135.5), ("136–300 mm", 135.5, 300.5), ("oltre 300 mm", 300.5, None)],
+    "fnum": [("ƒ/2,8 o più aperto", 0, 2.85), ("ƒ/3,2–5,6", 2.85, 5.7), ("ƒ/6,3–11", 5.7, 11.5), ("ƒ/13 o più chiuso", 11.5, None)],
+    "expo": [("1/500 s o più veloce", 0, 0.00201), ("1/400–1/60 s", 0.00201, 0.0168),
+             ("1/50–1/2 s", 0.0168, 0.6), ("1 s e oltre", 0.6, None)],
+    "iso": [("fino a 200", 0, 201), ("250–800", 201, 801), ("1000–3200", 801, 3201), ("oltre 3200", 3201, None)],
+}
+EXT_GROUPS = [("JPEG", "jpg,jpeg"), ("HEIC", "heic,heif"), ("PSD", "psd,psb"), ("TIFF", "tif,tiff"), ("DNG", "dng"),
+              ("RAW", "nef,nrw,cr2,cr3,crw,arw,srf,sr2,raf,orf,rw2,pef,srw,x3f,3fr,iiq,erf,mos,mrw,raw,rwl,kdc,dcr,mef"),
+              ("Video", "mov,mp4,m4v,avi,mkv,mts,m2ts,3gp,mpg,mpeg,wmv,webm")]
+
+
+def facets(q):
+    """Conteggi per il pannello Filtri sulla vista attuale. Ogni gruppo si conta con tutti gli
+    altri filtri attivi ma senza il proprio (così si vede cosa succede cambiandolo)."""
+    db = cat.db
+
+    def base(skip):
+        qq = {k: v for k, v in q.items() if k not in skip}
+        w, a, _ = build_query(qq)
+        return w, a
+    out = {}
+    w, a = base({"label"})
+    out["label"] = {(r[0] or "none"): r[1] for r in db.execute(
+        f"SELECT p.label, count(*) FROM photos p WHERE {w} GROUP BY p.label", a)}
+    w, a = base({"flag"})
+    out["flag"] = {str(r[0] or 0): r[1] for r in db.execute(
+        f"SELECT COALESCE(p.flag, 0), count(*) FROM photos p WHERE {w} GROUP BY 1", a)}
+    w, a = base({"ext"})
+    by_ext = {r[0]: r[1] for r in db.execute(f"SELECT p.ext, count(*) FROM photos p WHERE {w} GROUP BY p.ext", a)}
+    out["ext"] = [{"label": lab, "value": val, "n": sum(by_ext.get(e, 0) for e in val.split(","))}
+                  for lab, val in EXT_GROUPS]
+    w, a = base({"year"})
+    out["year"] = [{"value": r[0], "n": r[1]} for r in db.execute(
+        f"""SELECT substr(p.capture_time,1,4) AS y, count(*) FROM photos p WHERE {w} AND p.capture_time IS NOT NULL
+            GROUP BY y ORDER BY y DESC""", a) if r[0]]
+    for key in ("cam", "lens"):
+        w, a = base({key})
+        out[key] = [{"value": r[0], "n": r[1]} for r in db.execute(
+            f"""SELECT p.{key}, count(*) AS n FROM photos p WHERE {w} AND p.{key} IS NOT NULL
+                GROUP BY p.{key} ORDER BY n DESC, p.{key} LIMIT 40""", a)]
+    for key, col in SHOT_RANGES.items():
+        w, a = base({key})
+        cases = ", ".join(f"SUM(CASE WHEN {col} >= {lo}" + (f" AND {col} < {hi}" if hi is not None else "") + " THEN 1 ELSE 0 END)"
+                          for _, lo, hi in SHOT_BUCKETS[key])
+        counts = db.execute(f"SELECT {cases} FROM photos p WHERE {w}", a).fetchone()
+        out[key] = [{"label": lab, "value": f"{lo:g}-{'' if hi is None else f'{hi:g}'}", "n": counts[i] or 0}
+                    for i, (lab, lo, hi) in enumerate(SHOT_BUCKETS[key])]
+    out["pending"] = db.execute("SELECT count(*) FROM photos WHERE shot_read=0 AND missing=0").fetchone()[0]
+    return out
+
+
 def build_query(q):
     where, args = scope_filter(q.get("scope"), q.get("deep", "1") == "1")
     where = [where]
@@ -461,10 +568,11 @@ def build_query(q):
     if text:
         for word in text.split():
             like = f"%{word}%"
-            where.append("""(p.filename LIKE ? OR p.place LIKE ? OR p.id IN (SELECT pk.photo_id FROM photo_keywords pk
+            where.append("""(p.filename LIKE ? OR p.place LIKE ? OR p.cam LIKE ? OR p.lens LIKE ?
+                            OR p.id IN (SELECT pk.photo_id FROM photo_keywords pk
                             JOIN keywords k ON k.id=pk.keyword_id WHERE k.name LIKE ?)
                             OR p.folder_id IN (SELECT id FROM folders WHERE rel_path LIKE ?))""")
-            args += [like, like, like, like]
+            args += [like, like, like, like, like, like]
     if q.get("geo"):                        # area della mappa: sud, ovest, nord, est
         try:
             s_, w_, n_, e_ = (float(x) for x in q["geo"].split(","))
@@ -497,6 +605,21 @@ def build_query(q):
     if q.get("year"):
         where.append("substr(p.capture_time,1,4) = ?")
         args.append(q["year"])
+    # dati di scatto (letti dai file e salvati nel catalogo)
+    for key, col in (("cam", "p.cam"), ("lens", "p.lens")):
+        if q.get(key):
+            where.append(f"{col} = ?")
+            args.append(q[key])
+    for key, col in SHOT_RANGES.items():
+        if q.get(key):
+            lo, _, hi = q[key].partition("-")
+            try:
+                if lo:
+                    where.append(f"{col} >= ?"); args.append(float(lo))
+                if hi:
+                    where.append(f"{col} < ?"); args.append(float(hi))
+            except ValueError:
+                pass
     sort = {"date": "p.capture_time", "name": "p.filename COLLATE NOCASE",
             "added": "p.added_at", "rating": "p.rating"}.get(q.get("sort"), "p.capture_time")
     direction = "DESC" if q.get("dir", "asc") == "desc" else "ASC"
@@ -692,26 +815,8 @@ def remove_missing(ids):
 
 # ---------------------------------------------------------------- dati di scatto
 SHOT_CACHE = collections.OrderedDict()      # (percorso, mtime) -> dati, gli ultimi 3000
-MAKES = {"nikon corporation": "Nikon", "nikon": "Nikon", "canon": "Canon", "sony": "Sony",
-         "fujifilm": "Fujifilm", "olympus imaging corp.": "Olympus", "olympus corporation": "Olympus",
-         "om digital solutions": "OM System", "panasonic": "Panasonic", "pentax": "Pentax",
-         "ricoh imaging company, ltd.": "Ricoh", "leica camera ag": "Leica", "apple": "Apple",
-         "samsung": "Samsung", "dji": "DJI", "gopro": "GoPro", "hasselblad": "Hasselblad",
-         "sigma": "Sigma", "google": "Google", "xiaomi": "Xiaomi", "huawei": "Huawei"}
-
-
-def _camera_name(make, model):
-    make = (make or "").strip()
-    model = (model or "").strip()
-    nice = MAKES.get(make.lower(), make.title() if make.isupper() else make)
-    if not model:
-        return nice or None
-    first = nice.split()[0] if nice else ""
-    if first and model.lower().startswith(first.lower()):
-        return first + model[len(first):]          # «NIKON Z 6_2» -> «Nikon Z 6_2»
-    if nice:
-        return f"{nice} {model}"
-    return model
+MAKES = exif.MAKES
+_camera_name = exif.camera_name
 
 
 def _shot_format(raw):
@@ -1184,6 +1289,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(gps_points(q))
             if u.path == "/api/photos":
                 return self.send_json(list_photos(q))
+            if u.path == "/api/facets":
+                return self.send_json(facets(q))
             if parts[:2] == ["api", "stacks"] and len(parts) == 3:
                 return self.send_json(stack_info(int(parts[2])))
             if parts[:2] == ["api", "photo"] and len(parts) == 3:
