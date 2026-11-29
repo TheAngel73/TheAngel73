@@ -746,3 +746,27 @@ button.link:hover { text-decoration: underline; background: none; }
 #fpanel .fp-geo { font-size: 12px; padding: 4px 10px; margin-right: 8px; }
 #fpanel .fp-geo.on { border-color: var(--accent); color: #cfe3ff; background: #1d2a3a; }
 #menu-export { left: auto !important; right: 0; }
+/* pannello Filtri: righe a tendina */
+#fpanel .fp-dds { margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(0,0,0,.14); }
+#fpanel .fp-dd + .fp-dd { border-top: 1px solid var(--line); }
+#fpanel .fp-ddb { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 0; background: none;
+  padding: 8px 10px; font-size: 12.5px; text-align: left; }
+#fpanel .fp-ddb:hover { background: rgba(255,255,255,.04); }
+#fpanel .fp-ddb .t { flex: none; width: 82px; color: var(--dim); }
+#fpanel .fp-ddb .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+#fpanel .fp-ddb svg.i { width: 12px; height: 12px; flex: none; opacity: .6; transition: transform .15s; }
+#fpanel .fp-dd.open .fp-ddb svg.i { transform: rotate(180deg); }
+#fpanel .fp-dd.set .fp-ddb .v { color: #6fb1ff; font-weight: 600; }
+#fpanel .fp-ddl { padding: 0 6px 6px; }
+#fpanel .fp-q { width: 100%; margin: 0 0 6px; font-size: 12px; padding: 5px 8px; }
+#fpanel .fp-opts { max-height: 230px; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
+#fpanel .fp-opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; border-radius: 6px;
+  padding: 5px 8px; font-size: 12.5px; text-align: left; }
+#fpanel .fp-opt[hidden] { display: none; }
+#fpanel .fp-opt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fpanel .fp-opt i { font-style: normal; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#fpanel .fp-opt:hover { background: var(--sel); }
+#fpanel .fp-opt.on { background: #1d2a3a; color: #cfe3ff; }
+#fpanel .fp-opt.on::after { content: "✓"; color: var(--accent); font-size: 12px; }
+#fpanel .fp-opt.all span { color: var(--dim); }
+#fpanel .fp-sec + .fp-dds { margin-top: 8px; }

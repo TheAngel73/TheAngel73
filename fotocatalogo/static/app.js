@@ -2624,35 +2624,50 @@ async function renderFilters() {
     return `<button class="fp-sw lbl-${k}${on ? " on" : ""}" data-fk="label" data-fv="${k}" data-ft="${esc(name.toLowerCase())}" title="${esc(name)} · ${n(cnt)} foto"${!cnt && !on ? " disabled" : ""}></button>`;
   }).join("");
   const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="1">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
-  const ext = F.ext.map(x => chip("ext", x.value, x.label, x.n)).join("");
-  const years = F.year.map(x => chip("year", x.value, x.value, x.n)).join("");
-  const cams = F.cam.map(x => chip("cam", x.value, x.value, x.n)).join("");
-  const lenses = F.lens.map(x => chip("lens", x.value, x.value, x.n)).join("");
-  const ranges = k => F[k].map(x => chip(k, x.value, x.label, x.n)).join("");
-  const anyShot = cams || lenses;
+  // ogni gruppo lungo è una riga a tendina: «Fotocamera   Tutte ▾»; un clic apre l'elenco (uno alla volta)
+  const dd = (k, title, items) => {
+    items = items.map(x => ({value: String(x.value), label: x.label || String(x.value), n: x.n})).filter(x => x.n || S.f[k] === x.value);
+    if (!items.length && !S.f[k]) return "";
+    const open = S.fpOpen === k, cur = items.find(x => x.value === S.f[k]);
+    const opts = items.map(x => `<button class="fp-opt${x.value === S.f[k] ? " on" : ""}" data-fk="${k}" data-fv="${esc(x.value)}" data-ft="${esc(x.label)}" data-q="${esc(x.label.toLowerCase())}">
+      <span>${esc(x.label)}</span><i>${n(x.n || 0)}</i></button>`).join("");
+    return `<div class="fp-dd${open ? " open" : ""}${S.f[k] ? " set" : ""}">
+      <button class="fp-ddb" data-dd="${k}"><span class="t">${title}</span><span class="v">${esc(cur ? cur.label : S.f[k] ? (S.ftext[k] || S.f[k]) : "Tutti")}</span>${ICON.chevd || ""}</button>
+      ${open ? `<div class="fp-ddl">${items.length > 8 ? `<input class="fp-q" type="search" placeholder="Cerca ${title.toLowerCase()}…" autocomplete="off">` : ""}
+        <div class="fp-opts">${S.f[k] ? `<button class="fp-opt all" data-fk="${k}" data-fv="${esc(S.f[k])}"><span>Tutti</span></button>` : ""}${opts}</div></div>` : ""}
+    </div>`;
+  };
+  const shot = ["cam", "lens", "focal", "fnum", "expo", "iso"].map(k => dd(k, FNAMES[k], F[k])).join("");
   el.innerHTML = `
     <div class="fp-top"><b>Filtri</b>${activeFilters().some(f => f.id !== "#search") ? `<button class="link" data-fclear>Togli tutti</button>` : ""}</div>
     <div class="fp-scroll">
       ${group("Etichetta", `<div class="fp-sws">${labels}</div>`)}
       ${group("Bandierina", flags)}
-      ${group("Formato", `<div class="fp-chips">${ext}</div>`)}
-      ${group("Anno", years ? `<div class="fp-chips fp-years">${years}</div>` : "", "Nessuna data")}
-      ${group("Luogo", `<button class="fp-geo${S.geo ? " on" : ""}" data-fgeo>${ICON.pin || ""}${S.geo ? "Area sulla mappa" : "Scegli sulla mappa…"}</button>${S.geo ? `<button class="link" data-fgeo-clear>Togli</button>` : ""}`)}
+      <div class="fp-dds">
+        ${dd("ext", "Formato", F.ext)}
+        ${dd("year", "Anno", F.year)}
+        <div class="fp-dd${S.geo ? " set" : ""}"><button class="fp-ddb" data-fgeo><span class="t">Luogo</span><span class="v">${S.geo ? "Area sulla mappa" : "Scegli sulla mappa…"}</span></button></div>
+      </div>
       <div class="fp-sec">Dati di scatto</div>
-      ${anyShot ? "" : `<div class="fp-empty">${F.pending ? "In lettura dai file…" : "Nessun dato di scatto nelle foto di questa vista."}</div>`}
-      ${group("Fotocamera", cams ? `<div class="fp-chips">${cams}</div>` : "")}
-      ${group("Obiettivo", lenses ? `<div class="fp-chips">${lenses}</div>` : "")}
-      ${group("Focale", ranges("focal") ? `<div class="fp-chips">${ranges("focal")}</div>` : "")}
-      ${group("Apertura", ranges("fnum") ? `<div class="fp-chips">${ranges("fnum")}</div>` : "")}
-      ${group("Tempo", ranges("expo") ? `<div class="fp-chips">${ranges("expo")}</div>` : "")}
-      ${group("ISO", ranges("iso") ? `<div class="fp-chips">${ranges("iso")}</div>` : "")}
+      ${shot ? `<div class="fp-dds">${shot}</div>` : `<div class="fp-empty">${F.pending ? "In lettura dai file…" : "Nessun dato di scatto nelle foto di questa vista."}</div>`}
       ${F.pending ? `<div class="fp-note">Dati di scatto ancora da leggere per ${n(F.pending)} foto: il lavoro «Dati delle foto» li legge in background, i conteggi crescono da soli.</div>` : ""}
     </div>`;
+  const q = el.querySelector(".fp-q");
+  if (q) {
+    q.focus();
+    q.addEventListener("input", () => { const t = q.value.trim().toLowerCase();
+      el.querySelectorAll(".fp-dd.open .fp-opt[data-q]").forEach(o => o.hidden = !!t && !o.dataset.q.includes(t)); });
+  }
+  const op = el.querySelector(".fp-dd.open");
+  if (op) op.scrollIntoView({block: "nearest"});
 }
 $("#fpanel").addEventListener("click", e => {
+  const ddb = e.target.closest("[data-dd]");
+  if (ddb) { S.fpOpen = S.fpOpen === ddb.dataset.dd ? null : ddb.dataset.dd; return renderFilters(); }
   const b = e.target.closest("[data-fk]");
   if (b) {
     const k = b.dataset.fk, v = b.dataset.fv;
+    S.fpOpen = null;
     if (b.dataset.seg) { S.f.flag = v; if (v) S.ftext.flag = b.dataset.ft; else delete S.ftext.flag; markFilters(); return reload(); }
     return setFilter(k, v, b.dataset.ft);
   }

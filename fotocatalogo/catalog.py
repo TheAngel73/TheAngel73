@@ -125,11 +125,32 @@ class Catalog:
                 self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_lens ON photos(lens)")
                 self.db.commit()
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
+            self._normalize_shot()
             # nome senza estensione per cartella: trova subito il gemello JPG/RAW (server.pair_query).
             # L'espressione deve restare identica a quella usata nelle query.
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_stem ON photos(folder_id, "
                             "lower(substr(filename, 1, length(filename) - length(ext) - 1)))")
             self.db.commit()
+
+    def _normalize_shot(self):
+        """Una volta sola: nomi di obiettivi e fotocamere già letti resi uniformi (virgole nei
+        decimali, marchi con il nome lungo), così lo stesso obiettivo non compare due volte nei filtri."""
+        from exif import lens_name, MAKES
+        db = self.db
+        if db.execute("SELECT v FROM meta WHERE k='shotnames'").fetchone():
+            return
+        for (lens,) in db.execute("SELECT DISTINCT lens FROM photos WHERE lens LIKE '%,%'").fetchall():
+            db.execute("UPDATE photos SET lens=? WHERE lens=?", (lens_name(lens) or None, lens))
+        for (cam,) in db.execute("SELECT DISTINCT cam FROM photos WHERE cam IS NOT NULL").fetchall():
+            for long, short in MAKES.items():
+                if cam.lower().startswith(long + " ") and not cam.startswith(short + " "):
+                    rest = cam[len(long) + 1:]
+                    if rest.lower().startswith(short.lower() + " "):     # «Insta360 insta360 X3»
+                        rest = rest[len(short) + 1:]
+                    db.execute("UPDATE photos SET cam=? WHERE cam=?", (f"{short} {rest}", cam))
+                    break
+        db.execute("INSERT OR REPLACE INTO meta VALUES('shotnames', '1')")
+        db.commit()
 
     @property
     def db(self):
