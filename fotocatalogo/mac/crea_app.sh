@@ -97,11 +97,6 @@ fi
 if [ "$INSTALL" = "--installa" ]; then
   osascript -e 'tell application id "local.fotocatalogo" to quit' >/dev/null 2>&1 || true
   sleep 1
-  # la versione con il vecchio nome viene sostituita da Provinia
-  if [ -d "/Applications/FotoCatalogo.app" ]; then
-    rm -rf "/Applications/FotoCatalogo.app"
-    echo "  (rimossa la vecchia FotoCatalogo.app: ora si chiama Provinia)"
-  fi
   rm -rf "/Applications/Provinia.app"
   ditto "$APP" "/Applications/Provinia.app"
   echo "✓ Installata in Applicazioni. La apro…"

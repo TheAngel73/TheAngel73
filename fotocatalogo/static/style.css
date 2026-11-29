@@ -105,7 +105,6 @@ svg.i.chev.open { transform: rotate(90deg); }
 .cell .cap { position: absolute; left: 6px; right: 6px; bottom: 2px; font-size: 11px; color: var(--dim);
   display: flex; gap: 4px; align-items: center; white-space: nowrap; overflow: hidden; }
 .cell .cap .fn { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.cell .stars { color: #ddd; letter-spacing: -1px; }
 .cell .cap .fn { cursor: default; }
 /* rinomina con un clic sul nome */
 .cell.editing .cap { overflow: visible; z-index: 2; }
@@ -132,7 +131,6 @@ svg.i.chev.open { transform: rotate(90deg); }
 .cell.lab-purple { --lab: 163, 113, 247; }
 .cell.lab .cap { left: 0; right: 0; bottom: 0; height: 20px; padding: 0 6px 3px; border-radius: 0 0 2px 2px;
   background: rgba(var(--lab), .32); box-shadow: inset 0 -4px 0 rgb(var(--lab)); color: #eee; }
-.cell.lab .stars { color: #fff; }
 .lbl-red { background: var(--red); } .lbl-yellow { background: var(--yellow); }
 .lbl-green { background: var(--green); } .lbl-blue { background: var(--blue); }
 .lbl-purple { background: var(--purple); }
@@ -270,9 +268,7 @@ dialog h4 { margin: 14px 0 4px; font-size: 12px; color: var(--dim); }
 dialog ul { margin: 6px 0; padding-left: 20px; line-height: 1.6; }
 
 /* filtri attivi */
-#topbar select.on, #topbar input.on, #topbar #f-geo.on { color: #6fb1ff; border-color: var(--accent); background: #1d2a3a; font-weight: 600; }
-#clear-filters { padding: 2px 8px; color: #6fb1ff; border-color: var(--accent); }
-#clear-filters[hidden] { display: none; }
+#topbar input.on { color: #6fb1ff; border-color: var(--accent); background: #1d2a3a; font-weight: 600; }
 #btn-remove-missing, #btn-delete-rejected { margin-left: 12px; padding: 1px 10px; font-size: 12px; color: #ff8a80; }
 #btn-remove-missing[hidden], #btn-delete-rejected[hidden] { display: none; }
 
@@ -326,9 +322,6 @@ dialog .pickrow > div label { margin-top: 10px; }
   background: #b3362f; color: #fff; font-size: 12px; cursor: pointer; }
 
 /* filtro luogo e mappa (mappa.js) */
-#f-geo { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; font-size: 12px;
-  background: #18181a; padding: 4px 9px; }
-#f-geo svg.i { width: 14px; height: 14px; }
 #mapscreen { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: grid;
   grid-template-rows: auto minmax(0, 1fr); }
 #mapscreen[hidden] { display: none; }
@@ -365,7 +358,6 @@ dialog .pickrow > div label { margin-top: 10px; }
 #topbar select:focus, #search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(74,144,226,.25); }
 #search { border-radius: 14px; padding: 4px 12px; height: 27px; background: #1b1b1d; }
 #topbar > button, .menu-wrap > button { height: 27px; border-radius: 6px; }
-#f-geo { display: inline-flex; align-items: center; gap: 5px; }
 
 /* cursori (dimensione miniature, esposizione): binario sottile, parte percorsa in blu */
 input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0;
@@ -424,21 +416,9 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rg
 svg.i.chevd { width: 12px; height: 12px; stroke-width: 1.6; display: inline-block; vertical-align: -2px; margin-left: 4px; opacity: .8; }
 #btn-catalog, #btn-library { display: inline-flex; align-items: center; }
 
-/* filtri: in linea nella barra; con la finestra stretta, raccolti sotto «Filtri» */
-#filters { display: flex; gap: 8px; align-items: center; flex: 0 1 auto; min-width: 0; }
-#btn-filters { display: none; align-items: center; gap: 6px; }
 #btn-filters.on { color: #6fb1ff; border-color: var(--accent); background: #1d2a3a; }
 #filters-count:not(:empty) { background: var(--accent); color: #fff; border-radius: 8px; font-size: 10.5px; font-weight: 600;
   min-width: 16px; height: 16px; line-height: 16px; text-align: center; padding: 0 4px; }
-@media (max-width: 1420px) {
-  #btn-filters { display: inline-flex; flex: none; }
-  #filters { display: none; position: absolute; top: 42px; left: var(--filters-x, 300px); z-index: 60; flex-direction: column;
-    align-items: stretch; gap: 8px; padding: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px;
-    box-shadow: 0 10px 30px rgba(0,0,0,.55); width: 230px; }
-  #topbar.filters-open #filters { display: flex; }
-  #filters select, #filters #f-geo { width: 100%; flex: none; max-width: none; }
-  #search { min-width: 90px; }
-}
 
 /* filtri attivi sotto il titolo */
 #active-filters { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: 10px; vertical-align: middle; }
@@ -602,8 +582,6 @@ dialog:has(.help) { max-width: 760px; }
 .loupe-tools .pairsw[hidden] { display: none; }
 .loupe-tools .pairsw span { padding: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .4px; line-height: 24px; color: var(--dim); }
 .loupe-tools .pairsw span.on { background: var(--accent); color: #fff; }
-#menu-library button.check::before { content: ""; display: inline-block; width: 18px; }
-#menu-library button.check.checked::before { content: "✓"; color: var(--accent); }
 
 /* ---- pile (solo nelle raccolte) ---- */
 .cell .sbadge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #fff;
@@ -735,16 +713,6 @@ button.link:hover { text-decoration: underline; background: none; }
 #fpanel .fp-seg button span { font-size: 10px; color: var(--dim); }
 #fpanel .fp-seg button.on { background: var(--accent); color: #fff; }
 #fpanel .fp-seg button.on span { color: #dbe9ff; }
-#fpanel .fp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-#fpanel .fp-years { max-height: 92px; overflow: auto; }
-#fpanel .fp-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 12px;
-  background: rgba(255,255,255,.04); border: 1px solid var(--line); }
-#fpanel .fp-chip span { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
-#fpanel .fp-chip:hover { border-color: rgba(255,255,255,.3); }
-#fpanel .fp-chip.on { background: #1d2a3a; border-color: var(--accent); color: #cfe3ff; }
-#fpanel .fp-chip.on span { color: #8fb3de; }
-#fpanel .fp-geo { font-size: 12px; padding: 4px 10px; margin-right: 8px; }
-#fpanel .fp-geo.on { border-color: var(--accent); color: #cfe3ff; background: #1d2a3a; }
 #menu-export { left: auto !important; right: 0; }
 /* pannello Filtri: righe a tendina */
 #fpanel .fp-dds { margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(0,0,0,.14); }

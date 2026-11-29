@@ -113,36 +113,6 @@ def start_quick_sync():
 
 
 # ---------------------------------------------------------------- posizioni GPS
-def read_gps(path, ext):
-    """(lat, lon) di un file, oppure None. Lettore interno per JPEG, RAW TIFF e video
-    MP4/MOV; sul Mac ImageIO (fcimg info) per tutto il resto (HEIC, CR3, PSD, PNG…)."""
-    ext = (ext or "").lower()
-    if ext in EXIF_EXT:
-        ex = exif.read_exif(path, head=128 * 1024)
-        if ex.get("gps_beyond"):
-            ex = exif.read_exif(path, head=4 * 1024 * 1024)
-        if "lat" in ex:
-            return ex["lat"], ex["lon"]
-        if ext not in ("tif", "tiff") or not thumbs.find_imghelper():
-            return None
-    elif ext in QT_EXT:
-        ex = exif.read_video(path)
-        return (ex["lat"], ex["lon"]) if "lat" in ex else None
-    elif ext in VIDEO_EXT:
-        return None
-    helper = thumbs.find_imghelper()
-    if not helper:
-        return None
-    try:
-        r = subprocess.run([helper, "info", path], capture_output=True, timeout=20)
-        d = json.loads(r.stdout or b"{}") if r.returncode == 0 else {}
-    except (OSError, subprocess.TimeoutExpired, ValueError):
-        return None
-    if isinstance(d.get("lat"), (int, float)) and isinstance(d.get("lon"), (int, float)):
-        return round(d["lat"], 6), round(d["lon"], 6)
-    return None
-
-
 def gps_pending():
     return cat.db.execute("SELECT count(*) FROM photos WHERE (gps_read=0 OR shot_read=0) AND missing=0").fetchone()[0]
 
@@ -896,7 +866,11 @@ def photo_detail(pid):
     d["path"] = os.path.join(p["root"], p["rel_path"], p["filename"])
     d["v"] = version(p)
     d["shot"] = {}
-    if not p["missing"] and (p["ext"] or "").lower() not in VIDEO_EXT:
+    if p["shot_read"] and p["cam"]:
+        # dati di scatto già nel catalogo: niente accesso al file (veloce anche sul NAS)
+        d["shot"] = _shot_format({"model": p["cam"], "lens": p["lens"], "focal": p["focal"], "focal35": p["focal35"],
+                                  "exposure": p["expo"], "fnumber": p["fnum"], "iso": p["iso"]})
+    elif not p["missing"] and (p["ext"] or "").lower() not in VIDEO_EXT:
         full = resolve_path(d["path"])
         if os.path.isfile(full):
             d["shot"] = shooting_info(full, p["mtime"])
@@ -1306,27 +1280,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json([j.as_dict() for j in JOBS.values()])
             if u.path == "/api/duplicates":
                 return self.send_json(gestione_file.LAST)
-            if u.path == "/api/years":
-                return self.send_json([r[0] for r in cat.db.execute(
-                    "SELECT DISTINCT substr(capture_time,1,4) y FROM photos WHERE y IS NOT NULL ORDER BY y DESC")])
-            return self.not_found()
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            self.send_json({"error": str(e)}, 500)
-
-    def do_PUT(self):
-        """Importazione di un file trascinato nella finestra: /api/upload?folder=ID&path=sotto/nome.ext&mtime=ms"""
-        u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        left = int(self.headers.get("Content-Length") or 0)
-
-        def drain():
-            nonlocal left
-            while left > 0:
-                left -= len(self.rfile.read(min(left, CHUNK)))
-        try:
             if u.path != "/api/upload" or cat is None:
                 drain()
                 return self.send_json({"error": "Nessun catalogo aperto"}, 409)
@@ -1687,12 +1640,7 @@ def shutdown(*_):
 
 
 def startup():
-    for m in catalogs.migrate_name():
-        print(f"Cartella dei dati rinominata: {m}")
     catalogs.lock_leftovers()
-    moved = catalogs.migrate_old()
-    if moved:
-        print(f"Catalogo spostato in: {moved}")
     path = catalogs.startup_catalog()
     if path is None:
         path = catalogs.create("Catalogo principale")

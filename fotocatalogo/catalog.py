@@ -40,7 +40,10 @@ CREATE TABLE IF NOT EXISTS photos(
   filename TEXT NOT NULL, ext TEXT, size INTEGER, mtime REAL,
   capture_time TEXT, width INTEGER, height INTEGER, orientation INTEGER,
   rating INTEGER DEFAULT 0, label TEXT, flag INTEGER DEFAULT 0,
-  missing INTEGER DEFAULT 0, added_at TEXT,
+  missing INTEGER DEFAULT 0, added_at TEXT, rotation INTEGER DEFAULT 0,
+  gps_lat REAL, gps_lon REAL, gps_read INTEGER DEFAULT 0, place TEXT,
+  cam TEXT, lens TEXT, focal REAL, focal35 REAL, fnum REAL, expo REAL, iso INTEGER,
+  shot_read INTEGER DEFAULT 0,
   UNIQUE(folder_id, filename));
 CREATE INDEX IF NOT EXISTS ix_photos_capture ON photos(capture_time);
 CREATE INDEX IF NOT EXISTS ix_photos_folder ON photos(folder_id);
@@ -72,6 +75,13 @@ CREATE TABLE IF NOT EXISTS dir_state(
 """
 
 
+# colonne di photos arrivate dopo la prima versione (anche in SCHEMA, per i cataloghi nuovi)
+ADDED_COLUMNS = [("rotation", "INTEGER DEFAULT 0"), ("gps_lat", "REAL"), ("gps_lon", "REAL"),
+                 ("gps_read", "INTEGER DEFAULT 0"), ("place", "TEXT"), ("cam", "TEXT"), ("lens", "TEXT"),
+                 ("focal", "REAL"), ("focal35", "REAL"), ("fnum", "REAL"), ("expo", "REAL"),
+                 ("iso", "INTEGER"), ("shot_read", "INTEGER DEFAULT 0")]
+
+
 # Nomi assegnati dalle fotocamere/telefoni (da rinominare): _DSC0001, DSC_0001, IMG_1234,
 # _MG_1234, DSCF1234, DSCN1234, P1010001, DJI_0001, GOPR0001, GH010001, PXL_20230101_123456…
 CAMERA_NAME = re.compile(
@@ -101,35 +111,17 @@ class Catalog:
         self.write_lock = threading.RLock()
         with self.write_lock:
             self.db.executescript(SCHEMA)
+            # cataloghi creati prima che una colonna esistesse: la si aggiunge (dati intatti)
             cols = {r[1] for r in self.db.execute("PRAGMA table_info(photos)")}
-            if "rotation" not in cols:      # cataloghi creati con versioni precedenti
-                self.db.execute("ALTER TABLE photos ADD COLUMN rotation INTEGER DEFAULT 0")
-                self.db.commit()
-            if "gps_read" not in cols:
-                # posizione GPS; gps_read=1 quando il file è già stato letto (anche se senza posizione)
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_lat REAL")
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_lon REAL")
-                self.db.execute("ALTER TABLE photos ADD COLUMN gps_read INTEGER DEFAULT 0")
-                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_gps ON photos(gps_lat, gps_lon)")
-                self.db.commit()
-            if "place" not in cols:         # nome del luogo dalle coordinate (luoghi.py)
-                self.db.execute("ALTER TABLE photos ADD COLUMN place TEXT")
-                self.db.commit()
-            if "shot_read" not in cols:
-                # dati di scatto per filtri e ricerca; shot_read=1 quando il file è già stato letto
-                for c, t in (("cam", "TEXT"), ("lens", "TEXT"), ("focal", "REAL"), ("focal35", "REAL"),
-                             ("fnum", "REAL"), ("expo", "REAL"), ("iso", "INTEGER")):
-                    self.db.execute(f"ALTER TABLE photos ADD COLUMN {c} {t}")
-                self.db.execute("ALTER TABLE photos ADD COLUMN shot_read INTEGER DEFAULT 0")
-                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_cam ON photos(cam)")
-                self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_lens ON photos(lens)")
-                self.db.commit()
+            for col, typ in ADDED_COLUMNS:
+                if col not in cols:
+                    self.db.execute(f"ALTER TABLE photos ADD COLUMN {col} {typ}")
+            for ix in ("ix_photos_gps ON photos(gps_lat, gps_lon)", "ix_photos_cam ON photos(cam)",
+                       "ix_photos_lens ON photos(lens)"):
+                self.db.execute(f"CREATE INDEX IF NOT EXISTS {ix}")
+            self.db.execute("DROP INDEX IF EXISTS ix_photos_stem")   # non più usato (coppie JPG + RAW in Python)
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
             self._normalize_shot()
-            # nome senza estensione per cartella: trova subito il gemello JPG/RAW (server.pair_query).
-            # L'espressione deve restare identica a quella usata nelle query.
-            self.db.execute("CREATE INDEX IF NOT EXISTS ix_photos_stem ON photos(folder_id, "
-                            "lower(substr(filename, 1, length(filename) - length(ext) - 1)))")
             self.db.commit()
 
     def _normalize_shot(self):

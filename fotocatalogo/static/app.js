@@ -2613,12 +2613,7 @@ async function renderFilters() {
   const F = await api(`/api/facets?${params()}`).catch(() => null);
   if (!F || seq !== facetsSeq || el.hidden) return;
   const n = x => x.toLocaleString("it-IT");
-  const chip = (k, v, label, cnt, extra = "") => {
-    const on = S.f[k] === String(v);
-    if (!cnt && !on) return "";
-    return `<button class="fp-chip${on ? " on" : ""}" data-fk="${k}" data-fv="${esc(String(v))}" data-ft="${esc(label)}"${extra}>${esc(label)}<span>${n(cnt || 0)}</span></button>`;
-  };
-  const group = (title, body, empty = "") => body ? `<div class="fp-g"><div class="fp-h">${title}</div>${body}</div>` : (empty ? `<div class="fp-g"><div class="fp-h">${title}</div><div class="fp-empty">${empty}</div></div>` : "");
+  const group = (title, body) => `<div class="fp-g"><div class="fp-h">${title}</div>${body}</div>`;
   const labels = [...Object.entries(LABELS), ["none", "Nessuna"]].map(([k, name]) => {
     const cnt = F.label[k] || 0, on = S.f.label === k;
     return `<button class="fp-sw lbl-${k}${on ? " on" : ""}" data-fk="label" data-fv="${k}" data-ft="${esc(name.toLowerCase())}" title="${esc(name)} · ${n(cnt)} foto"${!cnt && !on ? " disabled" : ""}></button>`;
