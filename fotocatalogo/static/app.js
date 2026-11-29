@@ -202,6 +202,7 @@ function render() {
   const ahead = Math.floor(Math.min(S.total - 1, i1 + S.cols * 12) / PAGE);
   if (S.total && !S.pages.has(ahead)) loadPage(ahead);
   wantThumbs();
+  if (L.id != null) loupeAttrs();
 }
 
 // ---------------------------------------------------------------- miniature mancanti
@@ -989,6 +990,7 @@ function openLoupe(i, alt = null) {
   if (L.video) {
     $("#loupe-name").textContent = `${it.n} · ${fmtDate(it.t)}`;
     $("#loupe-zoom").textContent = "Video";
+    loupeAttrs();
     $("#loupe").hidden = false;
     if (VIDEO_PLAYABLE.has(it.x.toLowerCase())) {
       const v = $("#loupe-video");
@@ -1005,8 +1007,20 @@ function openLoupe(i, alt = null) {
   big.src = previewURL(showId);
   $("#loupe-name").textContent = `${showName} · ${fmtDate(it.t)}`;
   $("#loupe").hidden = false;
+  loupeAttrs();
   loupeLayout();
   if (STRIP.open) stripRender();
+}
+// etichetta e bandierina della foto aperta, accanto al nome: scorrendo una per una si vede
+// subito se ha già qualcosa (si aggiorna da sola dopo P, X, 6-9, ⌘Z… perché render() la richiama)
+function loupeAttrs() {
+  const it = itemAt(loupeIdx), el = $("#loupe-attrs");
+  const a = [];
+  if (it && it.l) a.push(`<span class="la-lab lab-${it.l}" title="Etichetta ${LABELS[it.l] || ""}"><i></i>${LABELS[it.l] || ""}</span>`);
+  if (it && it.f === 1) a.push(`<span class="la-flag pick" title="Scelta (P)">${ICON.flagOn}Scelta</span>`);
+  if (it && it.f === -1) a.push(`<span class="la-flag rej" title="Scartata (X)">${ICON.x}Scartata</span>`);
+  const html = a.join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 // il testo di aiuto in basso a destra si attenua dopo qualche secondo (torna passandoci sopra)
 let hintT = null;
