@@ -1,7 +1,7 @@
 // fcimg — piccolo convertitore di immagini per Provinia (usa ImageIO di macOS).
 //
 //   fcimg tojpeg <sorgente> <destinazione> [qualità 0-1]
-//       Converte in JPEG alle dimensioni originali (usato per PNG -> JPEG).
+//       Converte in JPEG alle dimensioni originali (PNG, TIFF, BMP, WebP… -> JPEG).
 //
 //   fcimg export <sorgente> <destinazione> [--quality 0-1] [--rotate 0|90|180|270]
 //                [--max N | --width N | --height N] [--nogps]

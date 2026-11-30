@@ -125,6 +125,7 @@ svg.i.chev.open { transform: rotate(90deg); }
 .cell .ft-jpg { border-top-color: #4caf50; }
 .cell .ft-raw { border-top-color: #e5534b; }
 .cell .ft-psd { border-top-color: #e8c13a; }
+.cell .ft-conv { border-top-color: #8a8a8e; }
 /* etichetta colore: striscia sotto, dove c'è il nome del file */
 .lab-red { --lab: 229, 83, 75; } .lab-yellow { --lab: 224, 185, 58; }
 .lab-green { --lab: 87, 171, 90; } .lab-blue { --lab: 74, 144, 226; }

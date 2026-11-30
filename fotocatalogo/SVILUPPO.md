@@ -48,7 +48,7 @@ italiano**, con parole semplici e senza gergo.
 | `lightroom.py` | importazione da `.lrcat` (da una copia temporanea) ed esportazione verso un catalogo |
 | `gestione_file.py` | duplicati, elimina, sposta, rinomina, cartelle, recupero delle rinomine interrotte |
 | `thumbs.py` | miniature (QuickLook/sips), coda con priorità (`Prefetcher`), piena risoluzione, `find_imghelper()` |
-| `conversione.py` / `esporta.py` / `salva.py` | RAW → DNG e PNG → JPEG; esportazione JPEG; «raccolta così com'è» |
+| `conversione.py` / `esporta.py` / `salva.py` | RAW → DNG e PNG/TIFF/BMP/WebP… → JPEG (`TO_JPEG`, stesso elenco in app.js); esportazione JPEG; «raccolta così com'è» |
 | `exif.py` | lettore EXIF minimale (data, dimensioni, GPS, dati di scatto), video MP4/MOV, nomi di fotocamere e obiettivi |
 | `luoghi.py` | nome del luogo dalle coordinate (dati in `dati/`) |
 | `static/app.js` | tutta l'interfaccia, in sezioni `// ====` |
@@ -99,7 +99,7 @@ italiano**, con parole semplici e senza gergo.
   `stack_hide` nasconde i componenti, `stack_badges` dà `it.s = {id, n}`; `scope=stack:N` mostra la
   pila. Una pila vale finché la copertina è nella raccolta. Etichette ecc. solo sulla copertina;
   togliere dalla raccolta toglie la pila intera (`withStacks`).
-- Triangolino in alto a sinistra: formato (`fileType`), viola per le coppie, blu per le pile.
+- Triangolino in alto a sinistra: formato (`fileType`; grigio = da convertire in JPEG), viola per le coppie, blu per le pile.
 - **Selezione che segue la vista** (`keepSelection`): cambiando cartella o raccolta si riselezionano
   le foto presenti anche lì (`ids_only`).
 - Indicatore «Caricamento delle foto…» se la prima pagina tarda più di 350 ms.

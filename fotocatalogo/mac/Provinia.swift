@@ -664,7 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         cmd(photo, "Rinomina con nome e numero…", "renameNum")
         cmd(photo, "Sposta in…", "moveSel")
         photo.addItem(.separator())
-        cmd(photo, "Converti (RAW → DNG, PNG → JPEG)…", "convertDng")
+        cmd(photo, "Converti (RAW → DNG, immagini → JPEG)…", "convertDng")
         cmd(photo, "Elimina dal disco…", "deleteFiles", "\u{8}")
 
         let view = submenu("Vista")
