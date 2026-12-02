@@ -1,8 +1,9 @@
 """Conversione dei file "da convertire":
   - RAW proprietari -> DNG, con Adobe DNG Converter (gratuito), impostazioni
     predefinite di Lightroom: compressione senza perdita, anteprima media;
-  - PNG -> JPEG (qualità 92%), con gli strumenti di macOS: le parti trasparenti
-    diventano bianche, data del file e dati EXIF/GPS vengono mantenuti.
+  - PNG, TIFF, BMP, WebP, AVIF, JPEG 2000 e JPEG XL -> JPEG (qualità 92%), con gli strumenti
+    di macOS: le parti trasparenti diventano bianche, profilo colore, data del file e dati
+    EXIF/GPS vengono mantenuti. I TIFF con livelli di Photoshop si saltano (si perderebbero).
 
 Per ogni file:
   1. il nuovo file viene scritto con un nome temporaneo nascosto, nella stessa cartella;
@@ -13,6 +14,7 @@ Per ogni file:
 Se esiste già un file con lo stesso nome di destinazione, l'originale viene saltato.
 """
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -28,7 +30,8 @@ CANDIDATES = [
     "~/Applications/Adobe DNG Converter.app/Contents/MacOS/Adobe DNG Converter",
 ]
 PARALLEL = 2
-PNG_EXT = {"png"}
+TO_JPEG = {"png", "tif", "tiff", "bmp", "webp", "avif", "jp2", "jxl"}   # stesso elenco in static/app.js
+# (le GIF no: quelle animate perderebbero l'animazione)
 JPEG_QUALITY = 0.92
 HERE = os.path.dirname(os.path.abspath(__file__))
 IS_MAC = sys.platform == "darwin"
@@ -66,6 +69,22 @@ def _is_jpeg(path):
         return False
 
 
+def _tiff_layers(path):
+    """True se il TIFF contiene i livelli di Photoshop (tag 37724 nella prima IFD)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+            if head[:4] not in (b"II*\0", b"MM\0*"):
+                return False
+            e = "<" if head[:2] == b"II" else ">"
+            f.seek(struct.unpack(e + "I", head[4:8])[0])
+            n = struct.unpack(e + "H", f.read(2))[0]
+            data = f.read(12 * min(n, 4096))
+        return any(struct.unpack_from(e + "H", data, 12 * k)[0] == 37724 for k in range(len(data) // 12))
+    except (OSError, struct.error):
+        return False
+
+
 def _run(cmd, timeout=900):
     try:
         r = subprocess.run(cmd, capture_output=True, timeout=timeout)
@@ -88,7 +107,7 @@ def _make_jpeg(src, tmp):
     if helper:
         _, detail = _run([helper, "tojpeg", src, tmp, str(JPEG_QUALITY)], 300)
     elif IS_MAC:
-        # senza l'app (avvio dal browser): sips, ma solo per i PNG senza trasparenza
+        # senza l'app (avvio dal browser): sips, ma solo per le immagini senza trasparenza
         code, out = _run(["sips", "-g", "hasAlpha", src], 60)
         if "hasAlpha: yes" in out:
             return "ha parti trasparenti: convertilo dall'app Provinia"
@@ -117,9 +136,11 @@ def _convert_one(cat, conv, pid, thumb_dir):
         return "saltata", "file non trovato (il NAS è collegato?)"
     folder = os.path.dirname(src)
     base, src_ext = os.path.splitext(os.path.basename(src))
-    target = "jpg" if src_ext.lower().lstrip(".") in PNG_EXT else "dng"
+    target = "jpg" if src_ext.lower().lstrip(".") in TO_JPEG else "dng"
     if any(os.path.exists(os.path.join(folder, base + e)) for e in TARGETS[target]):
         return "saltata", f"esiste già un {target.upper()} con lo stesso nome"
+    if src_ext.lower() in (".tif", ".tiff") and _tiff_layers(src):
+        return "saltata", "ha livelli di Photoshop: convertendolo si perderebbero"
     tmp_name = f".{base}.fotocatalogo-tmp.{target}"
     tmp = os.path.join(folder, tmp_name)
     problem = _make_dng(conv, src, folder, tmp_name) if target == "dng" else _make_jpeg(src, tmp)
@@ -176,7 +197,7 @@ def convert(cat, ids, thumb_dir, job):
         chunk = ids[i:i + 900]
         todo += [r["id"] for r in cat.db.execute(
             f"SELECT id, ext FROM photos WHERE id IN ({','.join('?' * len(chunk))}) ORDER BY id", chunk)
-            if (r["ext"] or "").lower() in RAW_PROP | PNG_EXT]
+            if (r["ext"] or "").lower() in RAW_PROP | TO_JPEG]
     res = {"dng": True, "da_convertire": len(todo), "convertite": 0, "saltate": [], "errori": [], "avvisi": []}
     job.update(0, f"Conversione: 0 / {len(todo)}", total=len(todo))
     lock = threading.Lock()

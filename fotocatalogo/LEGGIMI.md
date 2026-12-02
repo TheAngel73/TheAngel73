@@ -150,15 +150,18 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Salvare una raccolta | **Esporta › Raccolta così com'è…**, oppure tasto destro su una raccolta o un set › **Salva raccolta…** |
 | Tutte le altre azioni | **tasto destro** su foto, raccolte, cartelle e parole chiave |
 
-## Conversione (RAW → DNG, PNG → JPEG)
+## Conversione (RAW → DNG, altre immagini → JPEG)
 
 Tasto destro su una o più foto › **Converti…**, oppure **Catalogo › Da convertire ›
-Converti tutti (RAW e PNG)…**, oppure menu **Foto** dell'app.
+Converti tutti…**, oppure menu **Foto** dell'app.
 
 - **RAW → DNG**: serve **Adobe DNG Converter** (gratuito, sul sito Adobe) in Applicazioni.
   Impostazioni predefinite di Lightroom: compressione senza perdita, anteprima media.
-- **PNG → JPEG**: con gli strumenti di macOS, qualità 92%. Le parti trasparenti diventano
-  bianche (un JPEG non può essere trasparente), data del file e dati EXIF/GPS restano.
+- **PNG, TIFF, BMP, WebP, AVIF, JPEG 2000, JPEG XL → JPEG**: con gli strumenti di macOS,
+  qualità 92%. Le parti trasparenti diventano bianche (un JPEG non può essere trasparente),
+  profilo colore, data del file e dati EXIF/GPS restano. Un JPEG è sempre a 8 bit: i TIFF a
+  16 bit perdono la profondità in più. I **TIFF con i livelli di Photoshop vengono saltati**
+  (si perderebbero i livelli). Le GIF restano come sono (quelle animate perderebbero l'animazione).
 - Il nuovo file viene salvato nella stessa cartella, verificato, e nel catalogo **prende il
   posto dell'originale** con raccolte, parole chiave, etichette e bandierine.
 - Poi l'originale (e il suo eventuale `.xmp`) viene **cancellato**: sul NAS finisce nel
@@ -294,7 +297,8 @@ successive, così scorrendo sono già pronte. Comandi e clic hanno sempre la pre
 ## Come leggere le miniature
 
 - **Triangolino in alto a sinistra**: verde = JPEG o HEIC, giallo = PSD, rosso = RAW proprietario
-  (ARW, NEF, CR2…) da convertire, **viola** = JPG + RAW con lo stesso nome, **blu** = pila (con il
+  (ARW, NEF, CR2…) da convertire in DNG, **grigio** = PNG, TIFF, BMP, WebP… da convertire in
+  JPEG, **viola** = JPG + RAW con lo stesso nome, **blu** = pila (con il
   numero di foto accanto). I DNG singoli non hanno il triangolino.
 - **Striscia colorata sotto la foto**: l'etichetta colore.
 - **▶ MOV / MP4…** in alto a sinistra: video. Si riproducono nella vista ingrandita

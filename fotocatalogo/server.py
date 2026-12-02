@@ -789,22 +789,34 @@ MAKES = exif.MAKES
 _camera_name = exif.camera_name
 
 
+def _lens_label(lens):
+    """Obiettivi senza nome (Nikon fino alla D90 & co. scrivono solo focali e aperture):
+    «35.0 mm f/1.8» -> «35 mm ƒ/1,8», «18.0-105.0 mm f/3.5-5.6» -> «18-105 mm ƒ/3,5-5,6»."""
+    m = re.fullmatch(r"([\d.]+)(?:-([\d.]+))? ?mm f/([\d.]+)(?:-([\d.]+))?", lens or "")
+    if not m:
+        return lens
+    n = lambda v: f"{float(v):g}".replace(".", ",")
+    a, b, c, d = m.groups()
+    fo = n(a) + (f"-{n(b)}" if b and float(b) != float(a) else "")
+    ap = n(c) + (f"-{n(d)}" if d and float(d) != float(c) else "")
+    return f"{fo} mm ƒ/{ap}"
+
+
 def _shot_format(raw):
     out = {}
     cam = _camera_name(raw.get("make"), raw.get("model"))
     if cam:
         out["camera"] = cam
-    lens = (raw.get("lens") or "").strip()
-    if lens and lens not in ("----", "0.0 mm f/0.0"):
+    lens = _lens_label(exif.lens_name(raw.get("lens")))
+    if lens:
         out["lens"] = lens
     try:
         f = float(raw.get("focal") or 0)
         if f > 0:
-            txt = f"{round(f, 1):g} mm".replace(".", ",")
+            out["focal"] = f"{round(f, 1):g} mm".replace(".", ",")
             f35 = float(raw.get("focal35") or 0)
-            if f35 and abs(f35 - f) >= 1:
-                txt += f" (equivalente {f35:g} mm)"
-            out["focal"] = txt
+            if f35 and abs(f35 - f) >= 1:       # a parte: nella casella non ci sta
+                out["focal35"] = f"{round(f35, 1):g} mm".replace(".", ",")
     except (TypeError, ValueError):
         pass
     try:

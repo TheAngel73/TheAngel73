@@ -4,6 +4,33 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.4 — dicembre 2026
+
+Una versione per il lavoro di tutti i giorni: si vede subito cosa ha ogni foto mentre le si
+scorre, si convertono più formati e Provinia ha una veste nuova. I cataloghi della 1.3 si aprono
+senza fare nulla.
+
+**Vista singola**
+- Nella barra in basso, accanto al nome, compaiono l'**etichetta di colore** e la bandierina
+  (**Scelta** o **Scartata**): scorrendo le foto una per una si vede subito se ne hanno già una.
+  Si aggiornano da sole con i tasti, il menu e ⌘Z.
+
+**Conversione**
+- Oltre ai PNG si convertono in JPEG anche **TIFF, BMP, WebP**, AVIF, JPEG 2000 e JPEG XL
+  (qualità 92%, profilo colore e dati EXIF/GPS mantenuti). I TIFF con i livelli di Photoshop
+  vengono saltati; la finestra avvisa che i TIFF a 16 bit diventano a 8 bit.
+- Questi formati hanno un **triangolino grigio** nelle miniature: da convertire in JPEG.
+
+**Dati di scatto**
+- La focale equivalente (fotocamere APS-C come la D90, telefoni) è su una riga piccola sotto la
+  focale e non copre più l'apertura.
+- Gli obiettivi che la fotocamera descrive solo con focali e aperture si leggono meglio:
+  «35 mm ƒ/1,8» invece di «35.0 mm f/1.8».
+
+**Aspetto**
+- **Nuova icona**.
+- All'avvio e in **Informazioni su Provinia** una schermata animata al posto dell'immagine fissa.
+
 ## 1.3 — novembre 2026
 
 Una versione dedicata a trovare le foto: filtri nuovi con i dati di scatto, una barra superiore

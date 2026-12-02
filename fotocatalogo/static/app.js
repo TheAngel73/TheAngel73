@@ -202,6 +202,7 @@ function render() {
   const ahead = Math.floor(Math.min(S.total - 1, i1 + S.cols * 12) / PAGE);
   if (S.total && !S.pages.has(ahead)) loadPage(ahead);
   wantThumbs();
+  if (L.id != null) loupeAttrs();
 }
 
 // ---------------------------------------------------------------- miniature mancanti
@@ -238,6 +239,8 @@ async function requestThumbs() {
 // tipo di file -> triangolino nell'angolo
 const RAW_PROP = new Set(["nef", "nrw", "cr2", "cr3", "crw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef", "srw",
   "x3f", "3fr", "iiq", "erf", "mos", "mrw", "raw", "rwl", "kdc", "dcr", "mef"]);
+// immagini da convertire in JPEG: stesso elenco di TO_JPEG in conversione.py
+const TO_JPEG = new Set(["png", "tif", "tiff", "bmp", "webp", "avif", "jp2", "jxl"]);
 const VIDEO_EXT = new Set(["mov", "mp4", "m4v", "avi", "mkv", "mts", "m2ts", "3gp", "mpg", "mpeg", "wmv", "webm"]);
 const VIDEO_PLAYABLE = new Set(["mov", "mp4", "m4v", "3gp"]);   // riproducibili dal Mac senza altre app
 const isVideo = x => VIDEO_EXT.has((x || "").toLowerCase());
@@ -247,7 +250,8 @@ function fileType(x) {
   if (x === "jpg" || x === "jpeg" || x === "jpe") return ["jpg", "JPEG"];
   if (x === "heic" || x === "heif") return ["jpg", "HEIC"];          // foto "standard" come i JPEG
   if (x === "psd" || x === "psb") return ["psd", "Photoshop (" + x.toUpperCase() + ")"];
-  if (RAW_PROP.has(x)) return ["raw", "RAW proprietario (" + x.toUpperCase() + ") da convertire"];
+  if (RAW_PROP.has(x)) return ["raw", "RAW proprietario (" + x.toUpperCase() + ") da convertire in DNG"];
+  if (TO_JPEG.has(x)) return ["conv", x.toUpperCase() + " da convertire in JPEG"];
   return null;
 }
 
@@ -830,11 +834,11 @@ function shortPath(p) {
 // dati di scatto come sul display di una fotocamera: i quattro valori in grande, poi corpo e obiettivo
 function shotCard(x) {
   if (!x) return "";
-  const tiles = [[x.focal, "focale"], [x.fnumber, "apertura"], [x.exposure, "tempo"], [x.iso && x.iso.replace(/^ISO\s*/, ""), "ISO"]]
-    .filter(([v]) => v);
+  const tiles = [[x.focal, "focale", x.focal35 && `${x.focal35} eq.`], [x.fnumber, "apertura"], [x.exposure, "tempo"],
+    [x.iso && x.iso.replace(/^ISO\s*/, ""), "ISO"]].filter(([v]) => v);
   const gear = [x.camera, x.lens].filter(Boolean).map(esc).join(" · ");
   if (!tiles.length && !gear) return "";
-  return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
+  return `<div class="shot">${tiles.length ? `<div class="sh-tiles">${tiles.map(([v, k, e]) => `<div${e ? ` title="Equivalente al pieno formato: ${esc(e.replace(" eq.", ""))}"` : ""}><b>${esc(v)}</b><span>${k}</span>${e ? `<i>${esc(e)}</i>` : ""}</div>`).join("")}</div>` : ""}
     ${gear ? `<div class="sh-gear" title="${gear}">${gear}</div>` : ""}</div>`;
 }
 // «8 agosto 2024, 21:40»
@@ -989,6 +993,7 @@ function openLoupe(i, alt = null) {
   if (L.video) {
     $("#loupe-name").textContent = `${it.n} · ${fmtDate(it.t)}`;
     $("#loupe-zoom").textContent = "Video";
+    loupeAttrs();
     $("#loupe").hidden = false;
     if (VIDEO_PLAYABLE.has(it.x.toLowerCase())) {
       const v = $("#loupe-video");
@@ -1005,8 +1010,20 @@ function openLoupe(i, alt = null) {
   big.src = previewURL(showId);
   $("#loupe-name").textContent = `${showName} · ${fmtDate(it.t)}`;
   $("#loupe").hidden = false;
+  loupeAttrs();
   loupeLayout();
   if (STRIP.open) stripRender();
+}
+// etichetta e bandierina della foto aperta, accanto al nome: scorrendo una per una si vede
+// subito se ha già qualcosa (si aggiorna da sola dopo P, X, 6-9, ⌘Z… perché render() la richiama)
+function loupeAttrs() {
+  const it = itemAt(loupeIdx), el = $("#loupe-attrs");
+  const a = [];
+  if (it && it.l) a.push(`<span class="la-lab lab-${it.l}" title="Etichetta ${LABELS[it.l] || ""}"><i></i>${LABELS[it.l] || ""}</span>`);
+  if (it && it.f === 1) a.push(`<span class="la-flag pick" title="Scelta (P)">${ICON.flagOn}Scelta</span>`);
+  if (it && it.f === -1) a.push(`<span class="la-flag rej" title="Scartata (X)">${ICON.x}Scartata</span>`);
+  const html = a.join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 // il testo di aiuto in basso a destra si attenua dopo qualche secondo (torna passandoci sopra)
 let hintT = null;
@@ -1704,7 +1721,7 @@ async function menuFor(t) {
     {label: "Deseleziona", key: "⌘D", run: COMMANDS.selectNone, disabled: !S.sel.size},
     "-", {label: "Esporta tutte le foto della vista in JPEG…", run: () => exportScope(null, "tutte le foto della vista")},
     {label: "Genera anteprime di questa vista", run: COMMANDS.pregen},
-    S.scope === "toconvert" && S.total && {label: "Converti tutti (RAW e PNG)…", run: convertAll},
+    S.scope === "toconvert" && S.total && {label: "Converti tutti…", run: convertAll},
     S.scope === "missing" && S.total && {label: "Rimuovi tutte dal catalogo…", danger: true, run: () => removeMissing(null)},
     S.scope === "torename" && S.total && {label: "Rinomina tutte…", run: renameAll},
     S.scope === "rejected" && S.total && {label: "Elimina dal disco tutte le scartate…", danger: true, run: deleteRejected},
@@ -1751,7 +1768,7 @@ async function photoMenu() {
     {label: "Ruota a sinistra", key: "⌘←", run: COMMANDS.rotateLeft},
     {label: "Ruota a destra", key: "⌘→", run: COMMANDS.rotateRight},
     {label: `Esporta ${one ? "la foto" : "le foto"} in JPEG…`, key: "⇧⌘E", run: COMMANDS.exportSel},
-    rawInSelection() && {label: "Converti (RAW → DNG, PNG → JPEG)…", run: COMMANDS.convertDng},
+    rawInSelection() && {label: "Converti (RAW → DNG, immagini → JPEG)…", run: COMMANDS.convertDng},
     "-",
     {label: `Elimina ${one ? "il file" : n.toLocaleString("it-IT") + " file"} dal disco…`, key: "⌘⌫", danger: true, run: COMMANDS.deleteFiles},
     missingInSelection() && {label: "Rimuovi dal catalogo (file mancanti)…", danger: true, run: () => removeMissing(selIds())},
@@ -1957,7 +1974,7 @@ async function showCatalogScreen(cs, startup) {
 }
 
 // ================================================================ conversione in DNG
-const convertible = x => RAW_PROP.has((x || "").toLowerCase()) || (x || "").toLowerCase() === "png";
+const convertible = x => RAW_PROP.has((x || "").toLowerCase()) || TO_JPEG.has((x || "").toLowerCase());
 function rawInSelection() {
   if (S.detail && S.sel.size === 1 && S.sel.has(S.detail.id)) return convertible(S.detail.ext);
   for (const pg of S.pages.values()) for (const it of pg) if (S.sel.has(it.id) && convertible(it.x)) return true;
@@ -1973,8 +1990,11 @@ async function convertDng(ids) {
   if (S.detail) known.set(S.detail.id, (S.detail.ext || "").toLowerCase());
   const allKnown = ids.every(id => known.has(id));
   const raws = allKnown ? ids.filter(id => RAW_PROP.has(known.get(id))).length : null;
-  const pngs = allKnown ? ids.filter(id => known.get(id) === "png").length : null;
-  if (allKnown && !raws && !pngs) return toast("Nella selezione non ci sono RAW o PNG da convertire");
+  const imgs = allKnown ? ids.filter(id => TO_JPEG.has(known.get(id))) : null;
+  const pngs = imgs && imgs.length;
+  const tiffs = allKnown ? imgs.some(id => /^tiff?$/.test(known.get(id))) : true;
+  const fmts = imgs ? [...new Set(imgs.map(id => known.get(id).replace("tiff", "tif").toUpperCase()))].join(", ") : "";
+  if (allKnown && !raws && !pngs) return toast("Nella selezione non ci sono file da convertire");
   if (raws !== 0) {
     const st = await safe(() => api("/api/dng"));
     if (!st) return;
@@ -1985,10 +2005,11 @@ async function convertDng(ids) {
   const n = v => v.toLocaleString("it-IT");
   const lines = allKnown
     ? [raws && `<li><b>${n(raws)}</b> RAW → <b>DNG</b> (impostazioni predefinite di Lightroom)</li>`,
-       pngs && `<li><b>${n(pngs)}</b> PNG → <b>JPEG</b> (qualità 92%, parti trasparenti su fondo bianco)</li>`].filter(Boolean).join("")
-    : `<li>RAW → <b>DNG</b> (impostazioni predefinite di Lightroom)</li><li>PNG → <b>JPEG</b> (qualità 92%, parti trasparenti su fondo bianco)</li>`;
+       pngs && `<li><b>${n(pngs)}</b> ${fmts} → <b>JPEG</b> (qualità 92%, parti trasparenti su fondo bianco)</li>`].filter(Boolean).join("")
+    : `<li>RAW → <b>DNG</b> (impostazioni predefinite di Lightroom)</li><li>PNG, TIFF, BMP, WebP… → <b>JPEG</b> (qualità 92%, parti trasparenti su fondo bianco)</li>`;
   const f = await dialog("Converti", `
     <p>Verranno convertiti:</p><ul>${lines}</ul>
+    ${tiffs ? `<p>I TIFF a 16 bit diventano JPEG a 8 bit; quelli con i livelli di Photoshop vengono saltati.</p>` : ""}
     <p>Ogni nuovo file viene salvato nella stessa cartella e <b>prende il posto dell'originale nel catalogo</b>,
     mantenendo raccolte, parole chiave ed etichette.</p>
     <p class="warn">Dopo una conversione riuscita e verificata, l'originale (e il suo eventuale .xmp)

@@ -152,9 +152,9 @@ let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mts", "m
 
 // MARK: schermata di avvio e «Informazioni su Provinia»
 //
-// L'immagine (Resources/about.png, 1536×1024 @2x, bordi trasparenti con la finestra
-// già disegnata) si mostra in una finestra senza bordi. All'avvio resta finché
-// l'interfaccia è pronta (almeno 1,5 s); un clic o un tasto la chiudono.
+// Una pagina animata (Resources/avvio/index.html con icona.png) in una finestrina senza
+// bordi, con gli angoli arrotondati. All'avvio resta finché l'interfaccia è pronta, ma
+// almeno il tempo dell'animazione d'ingresso, che lì va al doppio della velocità; un clic o un tasto la chiudono.
 final class SplashWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
@@ -170,10 +170,8 @@ final class Splash: NSObject {
     func show(over parent: NSWindow?, about: Bool) {
         if let w = window { w.makeKeyAndOrderFront(nil); return }
         self.parent = parent
-        guard let url = Bundle.main.url(forResource: "about", withExtension: "png"),
-              let img = NSImage(contentsOf: url) else { return }
-        let size = NSSize(width: 768, height: 512)
-        img.size = size
+        guard let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "avvio") else { return }
+        let size = NSSize(width: 540, height: 700)
         let w = SplashWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
                              backing: .buffered, defer: false)
         w.isOpaque = false
@@ -181,19 +179,20 @@ final class Splash: NSObject {
         w.hasShadow = true
         w.isReleasedWhenClosed = false
         w.level = .floating
-        let iv = NSImageView(frame: NSRect(origin: .zero, size: size))
-        iv.image = img
-        iv.imageScaling = .scaleProportionallyUpOrDown
-        let content = NSView(frame: iv.frame)
-        content.addSubview(iv)
-        if about {
-            let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-            let label = NSTextField(labelWithString: "Versione \(v)")
-            label.font = NSFont.systemFont(ofSize: 10)
-            label.textColor = NSColor(calibratedRed: 0.45, green: 0.41, blue: 0.37, alpha: 1)
-            label.frame = NSRect(x: 43, y: 58, width: 300, height: 14)
-            content.addSubview(label)
-        }
+        let content = NSView(frame: NSRect(origin: .zero, size: size))
+        content.wantsLayer = true
+        content.layer?.cornerRadius = 16
+        content.layer?.masksToBounds = true
+        // stesso blu della pagina: niente lampo bianco mentre si carica
+        content.layer?.backgroundColor = NSColor(calibratedRed: 0.043, green: 0.082, blue: 0.149, alpha: 1).cgColor
+        let web = WKWebView(frame: content.bounds, configuration: WKWebViewConfiguration())
+        web.setValue(false, forKey: "drawsBackground")
+        web.autoresizingMask = [.width, .height]
+        content.addSubview(web)
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        var comps = URLComponents(url: page, resolvingAgainstBaseURL: false)
+        comps?.fragment = about ? v : v + "&avvio"   // all'avvio l'animazione va più veloce
+        web.loadFileURL(comps?.url ?? page, allowingReadAccessTo: page.deletingLastPathComponent())
         w.contentView = content
         if let p = parent, p.isVisible {
             w.setFrameOrigin(NSPoint(x: p.frame.midX - size.width / 2, y: p.frame.midY - size.height / 2))
@@ -396,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func endStartupSplash() {
         guard startupSplash else { return }
         startupSplash = false
-        splash.close(minimum: 1.5)
+        splash.close(minimum: 2.4)   // il tempo dell'animazione d'ingresso (al doppio della velocità)
     }
 
     @objc func showAbout(_ sender: Any?) {
@@ -664,7 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         cmd(photo, "Rinomina con nome e numero…", "renameNum")
         cmd(photo, "Sposta in…", "moveSel")
         photo.addItem(.separator())
-        cmd(photo, "Converti (RAW → DNG, PNG → JPEG)…", "convertDng")
+        cmd(photo, "Converti (RAW → DNG, immagini → JPEG)…", "convertDng")
         cmd(photo, "Elimina dal disco…", "deleteFiles", "\u{8}")
 
         let view = submenu("Vista")
