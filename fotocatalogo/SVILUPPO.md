@@ -22,8 +22,11 @@ italiano**, con parole semplici e senza gergo.
 - Nome storico **FotoCatalogo**: restano la cartella `fotocatalogo/`, l'identificativo
   `local.fotocatalogo`, le variabili `FOTOCAT_*`, i suffissi dei file temporanei e il nome con
   cui macOS ricorda la finestra. Non cambiarli: si perderebbero permessi e impostazioni.
-- Grafica dell'utente: icona `mac/Provinia.icns` (`static/icona.png` ne è un estratto),
-  schermata di avvio e «Informazioni su» `Provinia about.png` (sorgente `.psd`). Font **Inter**
+- Grafica dell'utente: icona sorgente `Provinia icona.png` (a tutto campo); da questa
+  `mac/Provinia.icns` (ridotta a 824 px su 1024 con ombra, la griglia delle icone macOS),
+  `static/icona.png` e `mac/avvio/icona.png`. Schermata di avvio e «Informazioni su»: la pagina
+  animata `mac/avvio/index.html` in una finestrina WKWebView (classe `Splash`; la versione
+  arriva nell'indirizzo, `#1.3`). Font **Inter**
   (`static/inter.woff2`, licenza OFL). Icone dell'interfaccia: SVG in `ICON` (`app.js`).
 
 ## Principi da non rompere

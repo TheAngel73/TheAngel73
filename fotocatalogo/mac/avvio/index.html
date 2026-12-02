@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Provinia</title>
+<style>
+  /* ============ PROVINIA · avvio e «Informazioni su Provinia» ============
+     Si apre nella finestrina senza bordi dell'app (mac/Provinia.swift, classe Splash).
+     Palette derived from the app icon:
+     deep navy base, steel-blue mid tones, ice-blue highlights */
+  :root{
+    --bg-deep:   #060c16;
+    --bg-mid:    #0b1526;
+    --steel:     #415b73;
+    --accent:    #598bbb;
+    --ice:       #c7e6fb;
+    --text:      #eaf3fb;
+    --muted:     #9db3ca;
+    --faint:     #64798f;
+    --serif:     Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    --sans:      ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  *{ margin:0; padding:0; box-sizing:border-box; }
+
+  html, body{ height:100%; }
+
+  body{
+    min-height:100vh;
+    min-height:100svh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-family:var(--sans);
+    color:var(--text);
+    background:
+      radial-gradient(130% 95% at 52% -12%, #22394f 0%, #16293e 26%, var(--bg-mid) 55%, var(--bg-deep) 100%);
+    overflow-x:hidden;
+  }
+
+  /* --- vignette + film grain overlays --- */
+  .vignette, .grain{
+    position:fixed; inset:0; pointer-events:none;
+  }
+  .vignette{
+    z-index:5;
+    background:radial-gradient(105% 105% at 50% 46%, transparent 52%, rgba(2,5,11,.6) 100%);
+  }
+  .grain{
+    z-index:6;
+    opacity:.05;
+    mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* --- filmstrip edges (photo-catalog motif) --- */
+  .strip{
+    position:fixed; top:0; bottom:0; width:56px; z-index:1;
+    pointer-events:none; opacity:.07;
+    border-left:1px solid var(--ice);
+    border-right:1px solid var(--ice);
+    -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+            mask-image:linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+  }
+  .strip::before{
+    content:""; position:absolute; top:-10px; bottom:-10px; left:50%;
+    width:12px; transform:translateX(-50%);
+    background:repeating-linear-gradient(180deg,
+      var(--ice) 0 20px, transparent 20px 46px);
+    border-radius:2px;
+  }
+  .strip.left{ left:26px; }
+  .strip.right{ right:26px; }
+  @media (max-width:920px){ .strip{ display:none; } }
+
+  /* --- floating dust particles --- */
+  .particles{ position:fixed; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
+  .particles span{
+    position:absolute; border-radius:50%;
+    background:rgba(199,230,251,.55);
+    box-shadow:0 0 8px 1px rgba(120,170,220,.45);
+    animation:drift linear infinite;
+    opacity:0;
+  }
+  @keyframes drift{
+    0%   { transform:translateY(24px) scale(1);   opacity:0; }
+    18%  { opacity:.65; }
+    80%  { opacity:.4; }
+    100% { transform:translateY(-110px) scale(.5); opacity:0; }
+  }
+  .particles span:nth-child(1){ left:9%;  top:72%; width:3px; height:3px; animation-duration:13s;  animation-delay:-2s; }
+  .particles span:nth-child(2){ left:17%; top:34%; width:2px; height:2px; animation-duration:10s;  animation-delay:-6s; }
+  .particles span:nth-child(3){ left:27%; top:84%; width:2px; height:2px; animation-duration:15s;  animation-delay:-1s; }
+  .particles span:nth-child(4){ left:38%; top:18%; width:3px; height:3px; animation-duration:12s;  animation-delay:-8s; }
+  .particles span:nth-child(5){ left:57%; top:12%; width:2px; height:2px; animation-duration:14s;  animation-delay:-4s; }
+  .particles span:nth-child(6){ left:66%; top:78%; width:3px; height:3px; animation-duration:11s;  animation-delay:-9s; }
+  .particles span:nth-child(7){ left:76%; top:28%; width:2px; height:2px; animation-duration:16s;  animation-delay:-3s; }
+  .particles span:nth-child(8){ left:85%; top:62%; width:3px; height:3px; animation-duration:12s;  animation-delay:-7s; }
+  .particles span:nth-child(9){ left:92%; top:44%; width:2px; height:2px; animation-duration:10s;  animation-delay:-5s; }
+
+  /* --- main card --- */
+  .card{
+    position:relative; z-index:3;
+    width:min(640px, 100%);
+    padding:clamp(36px, 7vh, 72px) clamp(24px, 6vw, 48px);
+    display:flex; flex-direction:column; align-items:center;
+    text-align:center;
+    animation:pageIn 1s ease both;
+  }
+  @keyframes pageIn{ from{ opacity:0; } to{ opacity:1; } }
+
+  /* ---------- icon stage ---------- */
+  .icon-stage{
+    position:relative;
+    width:clamp(148px, 32vw, 208px);
+    aspect-ratio:1;
+    margin-bottom:clamp(28px, 5vh, 44px);
+  }
+
+  .stage-fx{ animation:fxIn 1.6s ease .1s both; }
+  @keyframes fxIn{ from{ opacity:0; } to{ opacity:1; } }
+
+  /* soft spotlight behind everything */
+  .glow{
+    position:absolute; inset:-28%; z-index:0;
+    background:radial-gradient(closest-side, rgba(89,139,187,.4), rgba(89,139,187,.12) 58%, transparent 76%);
+    filter:blur(26px);
+    animation:breathe 6.5s ease-in-out 1.4s infinite alternate;
+  }
+  @keyframes breathe{ from{ opacity:.7; transform:scale(.96);} to{ opacity:1; transform:scale(1.06);} }
+
+  /* dashed orbit rings */
+  .ring{
+    position:absolute; border-radius:50%; z-index:1;
+  }
+  .ring.r1{
+    inset:-33%;
+    border:1px dashed rgba(150,185,222,.22);
+    animation:spin 52s linear infinite;
+  }
+  .ring.r2{
+    inset:-46%;
+    border:1px solid rgba(150,185,222,.09);
+    animation:spin 84s linear infinite reverse;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  /* luminous conic halo hugging the squircle */
+  .halo{
+    position:absolute; inset:-21%; z-index:2; border-radius:50%;
+    background:conic-gradient(from 200deg,
+      transparent 0 52%,
+      rgba(89,139,187,.05) 58%,
+      rgba(120,170,220,.5) 71%,
+      var(--ice) 77%,
+      rgba(120,170,220,.5) 83%,
+      rgba(89,139,187,.05) 94%,
+      transparent 100%);
+    -webkit-mask-image:radial-gradient(closest-side, transparent 83.5%, #000 85.5%, #000 90%, transparent 92%);
+            mask-image:radial-gradient(closest-side, transparent 83.5%, #000 85.5%, #000 90%, transparent 92%);
+    animation:spin 9s linear infinite;
+    opacity:.85;
+  }
+
+  /* icon entrance + idle float (separate wrappers so transforms never clash) */
+  .icon-enter{
+    position:absolute; inset:0; z-index:3;
+    animation:iconIn 1.05s cubic-bezier(.2,.72,.22,1) .3s both;
+  }
+  @keyframes iconIn{
+    from{ opacity:0; transform:translateY(28px) scale(.84); filter:blur(12px); }
+    to  { opacity:1; transform:none; filter:blur(0); }
+  }
+  .icon-float{
+    position:absolute; inset:0;
+    animation:float 7s ease-in-out 1.6s infinite;
+  }
+  @keyframes float{
+    0%,100%{ transform:translateY(0); }
+    50%    { transform:translateY(-7px); }
+  }
+  .icon{
+    display:block; width:100%; height:100%;
+    filter:drop-shadow(0 20px 38px rgba(3,8,16,.8))
+           drop-shadow(0 0 26px rgba(89,139,187,.35));
+  }
+
+  /* shine sweep, masked by the icon's own silhouette */
+  .icon-shine{
+    position:absolute; inset:0; z-index:4; pointer-events:none;
+    background:linear-gradient(102deg,
+      transparent 41%,
+      rgba(160,205,240,.28) 47%,
+      rgba(226,242,255,.6) 50%,
+      rgba(160,205,240,.28) 53%,
+      transparent 59%);
+    background-size:260% 100%;
+    background-repeat:no-repeat;
+    -webkit-mask-image:url("icona.png");
+            mask-image:url("icona.png");
+    -webkit-mask-size:100% 100%;
+            mask-size:100% 100%;
+    -webkit-mask-repeat:no-repeat;
+            mask-repeat:no-repeat;
+    animation:iconSweep 7.5s ease-in-out 2.8s infinite;
+    opacity:0;
+  }
+  @keyframes iconSweep{
+    0%   { background-position:125% 0; opacity:0; }
+    4%   { opacity:1; }
+    26%  { background-position:-25% 0; opacity:1; }
+    30%  { opacity:0; }
+    100% { background-position:-25% 0; opacity:0; }
+  }
+
+  /* ground reflection */
+  .reflect{
+    position:absolute; left:50%; top:calc(100% + 10px);
+    width:76%; height:24px; transform:translateX(-50%);
+    background:radial-gradient(closest-side, rgba(89,139,187,.3), transparent 75%);
+    filter:blur(9px); z-index:0;
+  }
+
+  /* ---------- wordmark ---------- */
+  .wordmark{
+    position:relative;
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(2.7rem, 9.5vw, 4.5rem);
+    line-height:1.12;
+    letter-spacing:.13em;
+    margin-right:-.13em;
+    color:transparent;
+    animation:riseIn .9s cubic-bezier(.2,.72,.22,1) .8s both;
+  }
+  @keyframes riseIn{ from{ opacity:0; transform:translateY(16px);} to{ opacity:1; transform:none;} }
+
+  .wordmark::before{ /* soft light bloom behind the letters */
+    content:"";
+    position:absolute; inset:-45% -14%; z-index:-1;
+    background:radial-gradient(closest-side, rgba(89,139,187,.26), transparent 72%);
+    filter:blur(20px);
+  }
+
+  .ltr{
+    display:inline-block;
+    background:linear-gradient(178deg, #ffffff 6%, #e2eefb 40%, #a5c4e6 88%, #86abd4 100%);
+    -webkit-background-clip:text;
+            background-clip:text;
+    color:transparent;
+    animation:letterIn .85s cubic-bezier(.2,.72,.22,1) both;
+    animation-delay:calc(.85s + var(--i) * .055s);
+  }
+  @keyframes letterIn{
+    from{ opacity:0; transform:translateY(.38em) scale(.9); filter:blur(7px); }
+    to  { opacity:1; transform:none; filter:blur(0); }
+  }
+
+  /* periodic sheen sweeping across the whole word */
+  .wordmark::after{
+    content:attr(data-text);
+    position:absolute; left:0; top:0; width:100%;
+    letter-spacing:.13em;
+    background:linear-gradient(102deg,
+      transparent 42%,
+      rgba(255,255,255,.9) 50%,
+      transparent 58%);
+    background-size:260% 100%;
+    background-repeat:no-repeat;
+    -webkit-background-clip:text;
+            background-clip:text;
+    color:transparent;
+    opacity:0;
+    animation:wordSheen 8.5s ease-in-out 3.2s infinite;
+    pointer-events:none;
+  }
+  @keyframes wordSheen{
+    0%   { background-position:125% 0; opacity:0; }
+    3%   { opacity:.9; }
+    16%  { background-position:-25% 0; opacity:.9; }
+    19%  { opacity:0; }
+    100% { background-position:-25% 0; opacity:0; }
+  }
+
+  /* ---------- tagline ---------- */
+  .tagline{
+    margin-top:clamp(12px, 2.2vh, 18px);
+    font-size:clamp(.98rem, 2.6vw, 1.16rem);
+    font-weight:350;
+    letter-spacing:.055em;
+    color:var(--muted);
+    animation:fadeUp .85s ease 1.75s both;
+  }
+  .tagline em{
+    font-family:var(--serif);
+    font-style:italic;
+    color:#c3d9ee;
+  }
+  @keyframes fadeUp{
+    from{ opacity:0; transform:translateY(14px); filter:blur(4px); }
+    to  { opacity:1; transform:none; filter:blur(0); }
+  }
+
+  /* ---------- version pill ---------- */
+  .version{
+    margin-top:clamp(20px, 3.4vh, 30px);
+    display:inline-flex; align-items:center; gap:.7em;
+    padding:.5em 1.25em .5em 1em;
+    border:1px solid rgba(157,179,202,.3);
+    border-radius:999px;
+    background:rgba(17,32,51,.55);
+    -webkit-backdrop-filter:blur(6px);
+            backdrop-filter:blur(6px);
+    font-size:.74rem;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:#b9cde2;
+    box-shadow:0 4px 18px rgba(3,8,16,.4), inset 0 1px 0 rgba(199,230,251,.08);
+    animation:fadeUp .8s ease 2.05s both;
+  }
+  .version .dot{
+    width:7px; height:7px; border-radius:50%;
+    background:var(--ice);
+    box-shadow:0 0 10px 2px rgba(140,190,235,.7);
+    animation:blip 2.6s ease-in-out 2.6s infinite;
+  }
+  @keyframes blip{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+  /* ---------- ornament divider ---------- */
+  .ornament{
+    margin-top:clamp(24px, 4vh, 36px);
+    display:flex; align-items:center; justify-content:center; gap:14px;
+  }
+  .ornament .line{
+    height:1px; width:min(110px, 24vw);
+    background:linear-gradient(90deg, transparent, rgba(157,179,202,.55));
+    transform-origin:right center;
+    animation:drawL .9s ease 2.3s both;
+  }
+  .ornament .line.r{
+    background:linear-gradient(270deg, transparent, rgba(157,179,202,.55));
+    transform-origin:left center;
+  }
+  @keyframes drawL{ from{ transform:scaleX(0); opacity:0;} to{ transform:scaleX(1); opacity:1;} }
+  .ornament .diamond{
+    width:7px; height:7px; transform:rotate(45deg);
+    border:1px solid rgba(199,230,251,.75);
+    background:rgba(199,230,251,.16);
+    box-shadow:0 0 12px rgba(140,190,235,.45);
+    animation:diamondIn .7s cubic-bezier(.2,.72,.22,1) 2.55s both;
+  }
+  @keyframes diamondIn{
+    from{ opacity:0; transform:rotate(45deg) scale(0); }
+    to  { opacity:1; transform:rotate(45deg) scale(1); }
+  }
+
+  /* ---------- features row ---------- */
+  .features{
+    margin-top:clamp(18px, 3vh, 26px);
+    font-size:.74rem;
+    letter-spacing:.26em;
+    text-transform:uppercase;
+    color:var(--faint);
+    animation:fadeUp .8s ease 2.7s both;
+  }
+  .features .sep{ color:rgba(157,179,202,.5); margin:0 .55em; }
+
+  /* ---------- footer ---------- */
+  .footer{
+    margin-top:clamp(26px, 4.5vh, 40px);
+    font-size:.72rem;
+    letter-spacing:.09em;
+    color:#4e6178;
+    animation:fadeUp .8s ease 3s both;
+  }
+
+  /* --- short screens: tighten up --- */
+  @media (max-height:660px){
+    .icon-stage{ margin-bottom:20px; }
+    .features{ display:none; }
+  }
+
+  /* --- reduced motion: settle on the final composed frame --- */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{
+      animation-duration:.01ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.01ms !important;
+    }
+    .icon-enter, .ltr, .tagline, .version, .ornament .line, .ornament .diamond, .features, .footer{
+      opacity:1 !important;
+      transform:none !important;
+      filter:none !important;
+    }
+    .ornament .diamond{ transform:rotate(45deg) !important; }
+    .icon-shine, .wordmark::after{ opacity:0 !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="strip left"  aria-hidden="true"></div>
+  <div class="strip right" aria-hidden="true"></div>
+
+  <div class="particles" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <main class="card">
+
+    <!-- icon with halo, rings, shine & reflection -->
+    <div class="icon-stage stage-fx" aria-hidden="false">
+      <div class="glow"   aria-hidden="true"></div>
+      <div class="ring r1" aria-hidden="true"></div>
+      <div class="ring r2" aria-hidden="true"></div>
+      <div class="halo"  aria-hidden="true"></div>
+      <div class="icon-enter">
+        <div class="icon-float">
+          <img class="icon" src="icona.png" alt="Icona di Provinia">
+        </div>
+      </div>
+      <div class="icon-shine" aria-hidden="true"></div>
+      <div class="reflect" aria-hidden="true"></div>
+    </div>
+
+    <!-- wordmark -->
+    <h1 class="wordmark" data-text="Provinia"><span class="ltr" style="--i:0">P</span><span class="ltr" style="--i:1">r</span><span class="ltr" style="--i:2">o</span><span class="ltr" style="--i:3">v</span><span class="ltr" style="--i:4">i</span><span class="ltr" style="--i:5">n</span><span class="ltr" style="--i:6">i</span><span class="ltr" style="--i:7">a</span></h1>
+
+    <p class="tagline">Ogni foto, <em>al suo posto.</em></p>
+
+    <div class="version"><span class="dot" aria-hidden="true"></span><span id="ver">Versione</span></div>
+
+    <div class="ornament" aria-hidden="true">
+      <div class="line"></div>
+      <div class="diamond"></div>
+      <div class="line r"></div>
+    </div>
+
+    <p class="features">Raccolte<span class="sep">·</span>Parole chiave<span class="sep">·</span>Luoghi<span class="sep">·</span>Ricerca</p>
+
+    <p class="footer">© 2026 Provinia</p>
+
+  </main>
+
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+<script>
+  // l'app passa la versione nell'indirizzo: index.html#1.3
+  var v = decodeURIComponent(location.hash.slice(1));
+  if (v) document.getElementById("ver").textContent = "Versione " + v;
+</script>
+</body>
+</html>

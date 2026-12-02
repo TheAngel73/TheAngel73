@@ -54,7 +54,8 @@ fi
 
 echo "› Icona…"
 cp Provinia.icns "$APP/Contents/Resources/AppIcon.icns"
-cp "$SRC/Provinia about.png" "$APP/Contents/Resources/about.png"   # avvio e «Informazioni su»
+rm -rf "$APP/Contents/Resources/avvio"
+cp -R avvio "$APP/Contents/Resources/avvio"   # avvio e «Informazioni su» (pagina animata)
 
 # numero di versione dal file VERSIONE (es. 1.0); la build è la data di costruzione
 VERSION="$(tr -d ' \n' < "$SRC/VERSIONE" 2>/dev/null)"; [ -n "$VERSION" ] || VERSION="$(date +%Y.%m.%d)"
