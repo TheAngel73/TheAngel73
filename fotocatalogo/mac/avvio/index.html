@@ -441,7 +441,7 @@
 
     <p class="features">Raccolte<span class="sep">·</span>Parole chiave<span class="sep">·</span>Luoghi<span class="sep">·</span>Ricerca</p>
 
-    <p class="footer">© 2026 Provinia</p>
+    <p class="footer">© 2026 by AD Software</p>
 
   </main>
 
@@ -449,9 +449,13 @@
   <div class="grain" aria-hidden="true"></div>
 
 <script>
-  // l'app passa la versione nell'indirizzo: index.html#1.3
-  var v = decodeURIComponent(location.hash.slice(1));
-  if (v) document.getElementById("ver").textContent = "Versione " + v;
+  // l'app passa la versione nell'indirizzo: index.html#1.3 («Informazioni su Provinia»)
+  // oppure index.html#1.3&avvio all'apertura dell'app: lì l'animazione va al doppio della
+  // velocità, perché la finestrina si chiude appena l'app è pronta
+  var h = decodeURIComponent(location.hash.slice(1)).split("&");
+  if (h[0]) document.getElementById("ver").textContent = "Versione " + h[0];
+  if (h.indexOf("avvio") > 0 && document.getAnimations)
+    document.getAnimations().forEach(function (a) { a.playbackRate = 2; });
 </script>
 </body>
 </html>

@@ -154,7 +154,7 @@ let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mts", "m
 //
 // Una pagina animata (Resources/avvio/index.html con icona.png) in una finestrina senza
 // bordi, con gli angoli arrotondati. All'avvio resta finché l'interfaccia è pronta, ma
-// almeno il tempo dell'animazione d'ingresso; un clic o un tasto la chiudono.
+// almeno il tempo dell'animazione d'ingresso, che lì va al doppio della velocità; un clic o un tasto la chiudono.
 final class SplashWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
@@ -191,7 +191,7 @@ final class Splash: NSObject {
         content.addSubview(web)
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         var comps = URLComponents(url: page, resolvingAgainstBaseURL: false)
-        comps?.fragment = v
+        comps?.fragment = about ? v : v + "&avvio"   // all'avvio l'animazione va più veloce
         web.loadFileURL(comps?.url ?? page, allowingReadAccessTo: page.deletingLastPathComponent())
         w.contentView = content
         if let p = parent, p.isVisible {
@@ -395,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func endStartupSplash() {
         guard startupSplash else { return }
         startupSplash = false
-        splash.close(minimum: 3.2)   // il tempo di vedere l'animazione d'ingresso
+        splash.close(minimum: 2.4)   // il tempo dell'animazione d'ingresso (al doppio della velocità)
     }
 
     @objc func showAbout(_ sender: Any?) {
