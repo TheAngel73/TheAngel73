@@ -35,6 +35,120 @@ WB_NAMES = ("As Shot", "Custom") + tuple(WB_PRESETS)
 KEYS = ("WhiteBalance",) + tuple(BASE) + ("ConvertToGrayscale",)
 
 
+# Trattamento colore / bianco e nero: in Camera Raw lo decide il profilo (crs:Look). Questi
+# sono i blocchi che scrivono Camera Raw e Lightroom per «Adobe Color» e «Adobe Monochrome».
+LOOK_COLOR = """   <crs:Look>
+    <rdf:Description
+     crs:Name="Adobe Color"
+     crs:Amount="1"
+     crs:UUID="B952C231111CD8E0ECCF14B86BAA7077"
+     crs:SupportsAmount="false"
+     crs:SupportsMonochrome="false"
+     crs:SupportsOutputReferred="false"
+     crs:Copyright="© 2018 Adobe Systems, Inc.">
+    <crs:Group>
+     <rdf:Alt>
+      <rdf:li xml:lang="x-default">Profiles</rdf:li>
+     </rdf:Alt>
+    </crs:Group>
+    <crs:Parameters>
+     <rdf:Description
+      crs:Version="19.0.1"
+      crs:ProcessVersion="15.4"
+      crs:ConvertToGrayscale="False"
+      crs:CameraProfile="Adobe Standard"
+      crs:LookTable="E1095149FDB39D7A057BAB208837E2E1">
+     <crs:ToneCurvePV2012>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>22, 16</rdf:li>
+       <rdf:li>40, 35</rdf:li>
+       <rdf:li>127, 127</rdf:li>
+       <rdf:li>224, 230</rdf:li>
+       <rdf:li>240, 246</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012>
+     <crs:ToneCurvePV2012Red>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Red>
+     <crs:ToneCurvePV2012Green>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Green>
+     <crs:ToneCurvePV2012Blue>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Blue>
+     </rdf:Description>
+    </crs:Parameters>
+    </rdf:Description>
+   </crs:Look>
+"""
+LOOK_MONO = """   <crs:Look>
+    <rdf:Description
+     crs:Name="Adobe Monochrome"
+     crs:Amount="1"
+     crs:UUID="0CFE8F8AB5F63B2A73CE0B0077D20817"
+     crs:SupportsAmount="false"
+     crs:SupportsMonochrome="false"
+     crs:SupportsOutputReferred="false"
+     crs:Copyright="© 2018 Adobe Systems, Inc.">
+    <crs:Group>
+     <rdf:Alt>
+      <rdf:li xml:lang="x-default">Profiles</rdf:li>
+     </rdf:Alt>
+    </crs:Group>
+    <crs:Parameters>
+     <rdf:Description
+      crs:Version="19.0"
+      crs:ProcessVersion="15.4"
+      crs:Clarity2012="+8"
+      crs:ConvertToGrayscale="True"
+      crs:CameraProfile="Adobe Standard"
+      crs:LookTable="73ED6C18DDE909DD7EA2D771F5AC282D">
+     <crs:ToneCurvePV2012>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>64, 56</rdf:li>
+       <rdf:li>128, 128</rdf:li>
+       <rdf:li>192, 197</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012>
+     <crs:ToneCurvePV2012Red>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Red>
+     <crs:ToneCurvePV2012Green>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Green>
+     <crs:ToneCurvePV2012Blue>
+      <rdf:Seq>
+       <rdf:li>0, 0</rdf:li>
+       <rdf:li>255, 255</rdf:li>
+      </rdf:Seq>
+     </crs:ToneCurvePV2012Blue>
+     </rdf:Description>
+    </crs:Parameters>
+    </rdf:Description>
+   </crs:Look>
+"""
+LOOK_RE = re.compile(r"[ \t]*<crs:Look>.*?</crs:Look>\n?", re.S)
+
+
 class DevError(Exception):
     pass
 
@@ -114,7 +228,10 @@ def settings_from_xml(xml):
     out = {"WhiteBalance": get("WhiteBalance") or "As Shot"}
     for k in BASE:
         out[k] = _parse(get(k))
-    out["ConvertToGrayscale"] = (get("ConvertToGrayscale") or "").lower() == "true"
+    look = LOOK_RE.search(xml)
+    # con un profilo (crs:Look) decide quello, come in Camera Raw
+    out["ConvertToGrayscale"] = ('crs:ConvertToGrayscale="True"' in look.group(0) if look
+                                 else (get("ConvertToGrayscale") or "").lower() == "true")
     out["HasSettings"] = (get("HasSettings") or "").lower() == "true"
     return out
 
@@ -194,6 +311,22 @@ def apply_to_xml(xml, values):
         tag = tag[:-1].rstrip() + f'\n    xmlns:crs="{CRS_NS}"' + tag[-1:] if not tag.endswith("/>") \
             else tag[:-2].rstrip() + f'\n    xmlns:crs="{CRS_NS}"/>'
     body = xml[b:]
+    values = dict(values)
+    if "ConvertToGrayscale" in values:
+        # come Camera Raw: il bianco e nero è il profilo «Adobe Monochrome»; tornando al colore
+        # si rimette «Adobe Color» (solo se il profilo attuale è in bianco e nero)
+        mono = bool(values.pop("ConvertToGrayscale"))
+        tag = _set_in_tag(tag, "ConvertToGrayscale", None)
+        look = LOOK_RE.search(body)
+        is_mono = bool(look and 'crs:ConvertToGrayscale="True"' in look.group(0))
+        new_look = LOOK_MONO if mono and not is_mono else LOOK_COLOR if not mono and is_mono else None
+        if new_look and look:
+            body = body[:look.start()] + new_look + body[look.end():]
+        elif new_look:
+            if tag.endswith("/>"):
+                tag, body = tag[:-2].rstrip() + ">", "\n" + new_look + "  </rdf:Description>" + body
+            else:
+                body = "\n" + new_look.rstrip("\n") + body
     for key, value in values.items():
         txt = None if value is None else _fmt(key, value)
         el = re.compile(r"<crs:%s>[^<]*</crs:%s>" % (key, key))
