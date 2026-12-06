@@ -222,6 +222,17 @@ def apply_to_xml(xml, values):
     return out
 
 
+def _sync(f):
+    """Scrive davvero su disco. Sui dischi di rete (SMB del NAS) macOS può rispondere a fsync
+    con «Bad file descriptor» anche se i dati sono già scritti: lì basta il flush, e alla
+    chiusura del file il NAS riceve tutto (la verifica che segue rilegge comunque il file)."""
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError:
+        pass
+
+
 def write(path, values):
     """Scrive le regolazioni nel DNG. `values`: {chiave: valore, o None per togliere}."""
     bad = [k for k in values if k not in KEYS]
@@ -262,12 +273,10 @@ def write(path, values):
                 f.write(b"\0")
                 end += 1
             f.write(new)
-            f.flush()
-            os.fsync(f.fileno())
+            _sync(f)
             f.seek(entry_pos + 4)
             f.write(struct.pack(e + "II", len(new), end))
-        f.flush()
-        os.fsync(f.fileno())
+        _sync(f)
     check = read(path)
     for k, v in values.items():
         got = check.get(k)
