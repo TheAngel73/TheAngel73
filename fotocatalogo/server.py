@@ -36,6 +36,7 @@ import gestione_file  # noqa: E402
 import esporta  # noqa: E402
 import exif  # noqa: E402
 import salva  # noqa: E402
+import sviluppo  # noqa: E402
 import luoghi  # noqa: E402
 import thumbs  # noqa: E402
 
@@ -113,8 +114,11 @@ def start_quick_sync():
 
 
 # ---------------------------------------------------------------- posizioni GPS
+PENDING = "(gps_read=0 OR shot_read=0 OR (dev IS NULL AND ext='dng')) AND missing=0"
+
+
 def gps_pending():
-    return cat.db.execute("SELECT count(*) FROM photos WHERE (gps_read=0 OR shot_read=0) AND missing=0").fetchone()[0]
+    return cat.db.execute(f"SELECT count(*) FROM photos WHERE {PENDING}").fetchone()[0]
 
 
 def read_photo_data(path, ext, need_gps=True, need_shot=True):
@@ -193,10 +197,9 @@ def start_gps_job():
 
     def run(job):
         fill_places(job_cat, job)
-        rows = job_cat.db.execute("""SELECT id, ext, gps_read, shot_read FROM photos
-                                     WHERE (gps_read=0 OR shot_read=0) AND missing=0
-                                     ORDER BY capture_time DESC""").fetchall()
-        total, found, batch_g, batch_s = len(rows), 0, [], []
+        rows = job_cat.db.execute(f"""SELECT id, ext, gps_read, shot_read, dev FROM photos
+                                      WHERE {PENDING} ORDER BY capture_time DESC""").fetchall()
+        total, found, batch_g, batch_s, batch_d = len(rows), 0, [], [], []
         SC = ("cam", "lens", "focal", "focal35", "fnum", "expo", "iso")
 
         def flush():
@@ -205,12 +208,15 @@ def start_gps_job():
                     job_cat.db.executemany("UPDATE photos SET gps_lat=?, gps_lon=?, place=?, gps_read=1 WHERE id=?", batch_g)
                 if batch_s:
                     job_cat.db.executemany(f"UPDATE photos SET {', '.join(c + '=?' for c in SC)}, shot_read=1 WHERE id=?", batch_s)
+                if batch_d:
+                    job_cat.db.executemany("UPDATE photos SET dev=? WHERE id=?", batch_d)
                 job_cat.db.commit()
-            batch_g.clear(); batch_s.clear()
+            batch_g.clear(); batch_s.clear(); batch_d.clear()
         job.update(0, f"Dati delle foto: 0 / {total}", total=total)
         print(f"Dati delle foto (GPS e scatto): inizio, {total} foto da leggere", flush=True)
         n = 0
-        for n, (pid, ext, g_read, s_read) in enumerate(rows, 1):
+        for n, (pid, ext, g_read, s_read, dev) in enumerate(rows, 1):
+            need_dev = dev is None and (ext or "").lower() == "dng"
             if job.cancelled or job_cat.closed:
                 break
             thumbs.wait_viewer_idle()           # le miniature di chi guarda hanno la precedenza
@@ -218,20 +224,23 @@ def start_gps_job():
             try:
                 path = job_cat.photo_path(pid)
                 if path and os.path.exists(path):   # NAS scollegato: si riproverà la prossima volta
-                    pos, shot = read_photo_data(path, ext, need_gps=not g_read, need_shot=not s_read)
-                    if not g_read:
-                        found += bool(pos)
-                        batch_g.append((pos[0] if pos else None, pos[1] if pos else None,
-                                        (luoghi.place_name(*pos) or "") if pos else None, pid))
-                    if not s_read:
-                        batch_s.append(tuple((shot or {}).get(c) for c in SC) + (pid,))
+                    if need_dev:                    # regolazioni di Camera Raw / Provinia nel DNG
+                        batch_d.append((dev_json(sviluppo.read_summary(path)), pid))
+                    if not (g_read and s_read):
+                        pos, shot = read_photo_data(path, ext, need_gps=not g_read, need_shot=not s_read)
+                        if not g_read:
+                            found += bool(pos)
+                            batch_g.append((pos[0] if pos else None, pos[1] if pos else None,
+                                            (luoghi.place_name(*pos) or "") if pos else None, pid))
+                        if not s_read:
+                            batch_s.append(tuple((shot or {}).get(c) for c in SC) + (pid,))
             except Exception as e:  # noqa: BLE001  un file strano non deve fermare tutto
                 print(f"Dati delle foto: file saltato {path or pid}: {e!r}", flush=True)
                 if not g_read:
                     batch_g.append((None, None, None, pid))
                 if not s_read:
                     batch_s.append((None,) * len(SC) + (pid,))
-            if len(batch_g) + len(batch_s) >= 200:
+            if len(batch_g) + len(batch_s) + len(batch_d) >= 200:
                 flush()
             if n % 50 == 0 or n == total:
                 job.update(n, f"Dati delle foto: {n} / {total}")
@@ -507,6 +516,10 @@ def facets(q):
     w, a = base({"flag"})
     out["flag"] = {str(r[0] or 0): r[1] for r in db.execute(
         f"SELECT COALESCE(p.flag, 0), count(*) FROM photos p WHERE {w} GROUP BY 1", a)}
+    w, a = base({"dev"})
+    out["dev"] = {str(r[0]): r[1] for r in db.execute(
+        f"""SELECT CASE WHEN p.dev <> '' THEN 1 ELSE 0 END, count(*) FROM photos p
+            WHERE {w} AND p.ext = 'dng' GROUP BY 1""", a)}
     w, a = base({"ext"})
     by_ext = {r[0]: r[1] for r in db.execute(f"SELECT p.ext, count(*) FROM photos p WHERE {w} GROUP BY p.ext", a)}
     out["ext"] = [{"label": lab, "value": val, "n": sum(by_ext.get(e, 0) for e in val.split(","))}
@@ -568,6 +581,10 @@ def build_query(q):
     if q.get("flag"):
         where.append("p.flag = ?")
         args.append(int(q["flag"]))
+    if q.get("dev") == "1":                     # DNG con regolazioni (Provinia, Camera Raw, Lightroom)
+        where.append("p.dev <> ''")
+    elif q.get("dev") == "0":
+        where.append("p.ext = 'dng' AND COALESCE(p.dev, '') = ''")
     if q.get("ext"):
         exts = [e.strip().lower() for e in q["ext"].split(",") if e.strip()]
         where.append(f"p.ext IN ({','.join('?' * len(exts))})")
@@ -740,7 +757,7 @@ def list_photos(q):
     total = db.execute(f"SELECT count(*) FROM photos p WHERE {where}", args).fetchone()[0]
     rows = db.execute(
         f"""SELECT p.id, p.folder_id, p.filename, p.ext, p.capture_time, p.rating, p.label, p.flag,
-                   p.missing, p.added_at, p.mtime, p.rotation
+                   p.missing, p.added_at, p.mtime, p.rotation, p.dev
             FROM photos p WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         args + [limit, offset]).fetchall()
     partners = pmap if pairs else {}
@@ -751,7 +768,7 @@ def list_photos(q):
     # subito quelle pronte e chiede le altre con /api/thumbs/want
     return {"total": total, "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
-         "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r),
+         "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
          "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]),
          **({"p": partners[r["id"]]} if r["id"] in partners else {}),
          **({"s": badges[r["id"]]} if r["id"] in badges else {})} for r in rows]}
@@ -998,6 +1015,99 @@ def registra(etichetta, fotografa, ids=(), prima=None):
         scope = f"collection:{r[0]}" if r else "all"
     dove = {"scope": scope, "ids": [int(i) for i in list(ids)[:2000]]}
     annulla.REGISTRO.aggiungi(cat, etichetta, fotografa, dove, prima)
+
+
+# ---------------------------------------------------------------- sviluppo dei DNG
+def dev_json(summary):
+    return json.dumps(summary, sort_keys=True) if summary else ""
+
+
+def _dev_path(pid):
+    p = cat.db.execute("SELECT ext, missing FROM photos WHERE id=?", (pid,)).fetchone()
+    if not p or (p["ext"] or "").lower() != "dng":
+        return None
+    path = cat.photo_path(pid)
+    return path if path and os.path.isfile(path) else None
+
+
+def develop_get(pid):
+    """Regolazioni del pannello Base lette dal DNG (il file è la fonte: le può aver cambiate
+    anche Lightroom o Camera Raw); il riassunto nel catalogo si aggiorna di conseguenza."""
+    path = _dev_path(pid)
+    if not path:
+        return {"available": False}
+    s = sviluppo.read(path)
+    d = dev_json(sviluppo.summary(s))
+    with cat.write_lock:
+        cat.db.execute("UPDATE photos SET dev=? WHERE id=? AND COALESCE(dev,'-')<>?", (d, pid, d))
+        cat.db.commit()
+    return {"available": True, "values": {k: s[k] for k in sviluppo.KEYS}, "writable": s["writable"],
+            "edited": bool(d)}
+
+
+def _dev_write(ids, values_for):
+    """Scrive le regolazioni nei DNG; `values_for(pid)` dà i valori di ciascuno."""
+    done, errors = [], []
+    for pid in ids:
+        path = _dev_path(pid)
+        if not path:
+            continue
+        name = os.path.basename(path)
+        try:
+            s, _ = sviluppo.write(path, values_for(pid))
+            st = os.stat(path)
+            with cat.write_lock:       # il file è cambiato per mano nostra: niente rilettura
+                cat.db.execute("UPDATE photos SET dev=?, size=?, mtime=? WHERE id=?",
+                               (dev_json(sviluppo.summary(s)), st.st_size, st.st_mtime, pid))
+                cat.db.commit()
+            thumbs.drop_cached(THUMB_DIR, pid)
+            done.append(pid)
+        except (OSError, sviluppo.DevError, ValueError) as e:
+            errors.append([name, getattr(e, "strerror", None) or str(e)])
+    return done, errors
+
+
+def _dev_snapshot(ids):
+    """fotografa per Annulla: i valori attuali del pannello Base nei file."""
+    def fotografa():
+        stato = {}
+        for pid in ids:
+            path = _dev_path(pid)
+            if path:
+                try:
+                    s = sviluppo.read(path)
+                    stato[pid] = {k: (s[k] if k != "ConvertToGrayscale" else bool(s[k])) for k in sviluppo.KEYS}
+                except (OSError, sviluppo.DevError):
+                    pass
+
+        def rimetti():
+            _dev_write(list(stato), lambda pid: stato[pid])
+        return rimetti
+    return fotografa
+
+
+def develop_set(body):
+    """Applica regolazioni ai DNG indicati: {ids, values: {chiave: valore o null}} oppure
+    {ids, reset: true}. Le foto che non sono DNG si saltano."""
+    ids = [pid for pid in ids_of(body) if _dev_path(pid)]
+    if not ids:
+        raise ValueError("Le regolazioni si possono salvare solo nei DNG")
+    if body.get("reset"):
+        values, what = sviluppo.reset_values(), "Reimposta sviluppo"
+    else:
+        values = dict(body.get("values") or {})
+        wb = values.get("WhiteBalance")
+        if wb in sviluppo.WB_PRESETS:            # come Camera Raw: il preset dà temperatura e tinta
+            values["Temperature"], values["Tint"] = sviluppo.WB_PRESETS[wb]
+        elif ("Temperature" in values or "Tint" in values) and "WhiteBalance" not in values:
+            values["WhiteBalance"] = "Custom"
+        what = "Incolla sviluppo" if body.get("paste") else "Sviluppo"
+    registra(what if len(ids) == 1 else f"{what} ({len(ids)} foto)", _dev_snapshot(ids), ids)
+    done, errors = _dev_write(ids, lambda pid: values)
+    out = {"done": len(done), "errori": errors}
+    if len(ids) == 1 and done:
+        out.update(develop_get(ids[0]))
+    return out
 
 
 def set_meta(body):
@@ -1277,6 +1387,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(list_photos(q))
             if u.path == "/api/facets":
                 return self.send_json(facets(q))
+            if u.path == "/api/develop":
+                return self.send_json(develop_get(int(q["id"])))
             if parts[:2] == ["api", "stacks"] and len(parts) == 3:
                 return self.send_json(stack_info(int(parts[2])))
             if parts[:2] == ["api", "photo"] and len(parts) == 3:
@@ -1559,6 +1671,8 @@ class Handler(BaseHTTPRequestHandler):
             return gestione_file.folder_delete(cat, fid)
         if route == "meta":
             return set_meta(body)
+        if route == "develop":
+            return develop_set(body)
         if route == "keywords":
             return edit_keywords(body)
         if route == "keywords/delete":

@@ -51,6 +51,7 @@ italiano**, con parole semplici e senza gergo.
 | `lightroom.py` | importazione da `.lrcat` (da una copia temporanea) ed esportazione verso un catalogo |
 | `gestione_file.py` | duplicati, elimina, sposta, rinomina, cartelle, recupero delle rinomine interrotte |
 | `thumbs.py` | miniature (QuickLook/sips), coda con priorità (`Prefetcher`), piena risoluzione, `find_imghelper()` |
+| `sviluppo.py` | regolazioni del pannello Base nei DNG: legge e scrive gli attributi `crs:` di Camera Raw nell'XMP (tag 700), sul posto nello spazio libero o in coda al file aggiornando il puntatore; poi rilegge e verifica |
 | `conversione.py` / `esporta.py` / `salva.py` | RAW → DNG e PNG/TIFF/BMP/WebP… → JPEG (`TO_JPEG`, stesso elenco in app.js); esportazione JPEG; «raccolta così com'è» |
 | `exif.py` | lettore EXIF minimale (data, dimensioni, GPS, dati di scatto), video MP4/MOV, nomi di fotocamere e obiettivi |
 | `luoghi.py` | nome del luogo dalle coordinate (dati in `dati/`) |
@@ -71,7 +72,9 @@ italiano**, con parole semplici e senza gergo.
 - **Schema** (`catalog.py`): `roots`, `folders`, `photos`, `collections` (`is_set`), `collection_photos`,
   `keywords` (albero), `photo_keywords`, `stacks` + `stack_photos`, `dir_state`, `meta`.
   `photos` ha anche `rotation`, GPS (`gps_lat`, `gps_lon`, `gps_read`, `place`) e dati di scatto
-  (`cam`, `lens`, `focal`, `focal35`, `fnum`, `expo` in secondi, `iso`, `shot_read`).
+  (`cam`, `lens`, `focal`, `focal35`, `fnum`, `expo` in secondi, `iso`, `shot_read`) e `dev`
+  (regolazioni dei DNG diverse dal predefinito, JSON; `''` = nessuna, NULL = da leggere: le legge
+  il lavoro «Dati delle foto»; il file resta la fonte, `/api/develop` lo rilegge).
   **Colonna nuova** = aggiungerla sia in `SCHEMA` sia in `ADDED_COLUMNS` (i cataloghi esistenti la
   ricevono con `ALTER TABLE` all'apertura). `rating` resta solo per Lightroom: le stelle non sono
   nell'interfaccia (l'utente non le usa).
@@ -236,4 +239,10 @@ però il workflow compila).
 - scrivere la rotazione dentro i JPEG (solo l'etichetta di orientamento), su richiesta;
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
-- raccolte smart; trascinamento verso il Finder anche nel browser.
+- raccolte smart; trascinamento verso il Finder anche nel browser;
+- sviluppo dei DNG, fase 2: anteprima e miniature con le modifiche (Core Image, `CIRAWFilter`,
+  in fcimg); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
+  (algoritmi Adobe non pubblici): stessi parametri, resa simile;
+- «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
+  per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato
+  con le modifiche (come «Modifica in» di Lightroom).

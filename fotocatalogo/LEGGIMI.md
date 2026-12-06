@@ -169,6 +169,26 @@ Converti tutti…**, oppure menu **Foto** dell'app.
 - Se esiste già un file con lo stesso nome di destinazione, l'originale viene saltato.
 - Si può interrompere con **Interrompi** nella barra in basso; al termine compare un riepilogo.
 
+## Sviluppo dei DNG
+
+Selezionando un DNG, nel pannello a destra c'è la sezione **Sviluppo** con i cursori del
+pannello Base di Camera Raw: trattamento (colore o bianco e nero), bilanciamento del bianco,
+temperatura e tinta, esposizione, contrasto, luci, ombre, bianchi, neri, texture, chiarezza,
+rimozione foschia, vividezza e saturazione.
+
+- Le regolazioni si salvano **dentro il DNG**, con gli stessi nomi di Camera Raw: aprendo la foto
+  in Photoshop i cursori sono già dove li hai messi, e viceversa. In Lightroom: **Metadati ›
+  Leggi metadati dal file** (e per fargli scrivere le sue modifiche nel file: **⌘S**).
+  I pixel del RAW non vengono mai toccati; il resto delle regolazioni di Camera Raw (ritaglio,
+  curve, nitidezza…) resta com'è.
+- Si salva quando lasci il cursore. **Doppio clic sul nome** di un cursore: torna a zero
+  (su Temperatura e Tinta: bilanciamento «Come scattato»). **⌘Z** annulla.
+- **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
+  **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
+- Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
+  **Filtri** c'è «Sviluppo dei DNG: Modificati / Non modificati».
+- Per ora l'anteprima e le miniature non mostrano le modifiche: arriverà più avanti.
+
 ## Duplicati ed eliminazione
 
 **Libreria › Trova duplicati…** (anche dal menu dell'app):
@@ -304,6 +324,7 @@ successive, così scorrendo sono già pronte. Comandi e clic hanno sempre la pre
 - **▶ MOV / MP4…** in alto a sinistra: video. Si riproducono nella vista ingrandita
   (MP4, MOV, M4V); gli altri formati si aprono con l'app predefinita. Li trovi tutti in
   **Catalogo › Video**.
+- Segno a cursori in alto a destra: DNG con regolazioni di sviluppo.
 - ⚑ in alto a destra: foto scelta. Foto sbiadita con il nome barrato: scartata.
 
 ## Cataloghi

@@ -189,7 +189,7 @@ function render() {
     const it = itemAt(i);
     if (!it) loadPage(Math.floor(i / PAGE));
     let el = cells.get(i);
-    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}` : "?";
+    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}` : "?";
     if (!el || el._key !== key) {
       if (el) el.remove();
       el = makeCell(it, i); el._key = key;
@@ -282,6 +282,7 @@ function makeCell(it, i) {
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : ""}</div>
+    ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
   const img = el.querySelector("img");
@@ -421,6 +422,7 @@ const ICON = {
   x: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),
   check: svg('<path d="M3.5 8.4l3 3 6-6.4"/>'),
   none: svg('<circle cx="8" cy="8" r="5"/><path d="M4.5 11.5l7-7"/>'),
+  dev: svg('<path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.4" fill="currentColor"/><circle cx="10.5" cy="8" r="1.4" fill="currentColor"/><circle cx="7.5" cy="11.5" r="1.4" fill="currentColor"/>', "dev"),
   chevd: svg('<path d="M4.5 6.5l3.5 3.5 3.5-3.5"/>', "chevd"),
   copy: svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.3"/><path d="M10.5 3.5v-.2a1 1 0 0 0-1-1H3.3a1 1 0 0 0-1 1v6.2a1 1 0 0 0 1 1h.2"/>'),
   finder: svg('<rect x="2.3" y="2.8" width="11.4" height="10.4" rx="1.6"/><path d="M8 2.8c-1.2 2.4-1.4 5.3-.6 8.4"/><path d="M5.2 6.2v1M10.8 6.2v1M5 10c1.8 1.2 4.2 1.2 6 0"/>'),
@@ -773,6 +775,7 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     ${rateBars(d.rating, d.label, d.flag)}
     ${actionRows(true)}
     ${shotCard(d.shot)}
+    ${(d.ext || "").toLowerCase() === "dng" && !d.missing ? `<div class="devcard" data-dev="${id}"></div>` : ""}
     <h4>Raccolte${d.collections.length ? ` <span class="n">${d.collections.length}</span>` : ""}</h4>
     <div class="chips">${d.collections.map(c => `<span class="chip" data-goto="collection:${c.id}" title="${esc(collPath(S.tree.collections.find(x => x.id === c.id) || c))}">${esc(c.name)}<button class="x" data-uncoll="${c.id}" title="Togli da questa raccolta">×</button></span>`).join("")}<button class="chip add" data-act="add-coll" title="Aggiungi a una raccolta (C)">＋${d.collections.length ? "" : " Aggiungi a raccolta"}</button></div>
     <h4>Parole chiave${d.keywords.length ? ` <span class="n">${d.keywords.length}</span>` : ""}</h4>
@@ -799,7 +802,130 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     <div class="ifoot">In catalogo dal ${fmtDate(d.added_at)}</div>`;
   drawHisto(box.querySelector(".histo"), id);
   fillStackRow(box);
+  fillDev(box);
 }
+
+// ================================================================ sviluppo dei DNG
+// Pannello «Sviluppo» (solo DNG): i cursori del pannello Base di Camera Raw. I valori si
+// salvano nel DNG con gli stessi nomi di Camera Raw (sviluppo.py): Photoshop e Lightroom
+// li ritrovano. Si salva al rilascio del cursore; doppio clic sul nome: torna a zero.
+const DEV_ROWS = [
+  ["Temperature", "Temperatura"], ["Tint", "Tinta"], "-",
+  ["Exposure2012", "Esposizione"], ["Contrast2012", "Contrasto"], "-",
+  ["Highlights2012", "Luci"], ["Shadows2012", "Ombre"], ["Whites2012", "Bianchi"], ["Blacks2012", "Neri"], "-",
+  ["Texture", "Texture"], ["Clarity2012", "Chiarezza"], ["Dehaze", "Rimozione foschia"], "-",
+  ["Vibrance", "Vividezza"], ["Saturation", "Saturazione"]];
+const DEV_WB = [["As Shot", "Come scattato"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
+  ["Tungsten", "Tungsteno"], ["Fluorescent", "Fluorescente"], ["Flash", "Flash"], ["Custom", "Personale"]];
+const DEV = {id: null, v: null, open: true};
+try { DEV.open = localStorage.getItem("devOpen") !== "0"; } catch (e) { /* senza memoria del browser */ }
+let DEVCLIP = null;                       // impostazioni copiate (⇧⌘C)
+const TMIN = 2000, TMAX = 50000;          // temperatura su scala logaritmica, come in Camera Raw
+const devRange = k => k === "Temperature" ? [0, 1000, 1] : k === "Tint" ? [-150, 150, 1] : k === "Exposure2012" ? [-5, 5, 0.05] : [-100, 100, 1];
+const devToSlider = (k, v) => k === "Temperature" ? Math.round(Math.log(v / TMIN) / Math.log(TMAX / TMIN) * 1000) : v;
+const devFromSlider = (k, s) => k === "Temperature" ? Math.round(TMIN * Math.pow(TMAX / TMIN, s / 1000) / 10) * 10 : +s;
+function devFmt(k, v) {
+  if (v == null) return "—";
+  if (k === "Temperature") return String(Math.round(v));
+  if (k === "Exposure2012") return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2).replace(".", ",");
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v));
+}
+function devInSelection() {
+  if (S.detail && S.sel.size === 1 && S.sel.has(S.detail.id)) return (S.detail.ext || "").toLowerCase() === "dng";
+  for (const pg of S.pages.values()) for (const it of pg) if (S.sel.has(it.id) && (it.x || "").toLowerCase() === "dng") return true;
+  return false;
+}
+async function fillDev(box) {
+  const el = box.querySelector(".devcard"); if (!el) return;
+  const id = +el.dataset.dev;
+  const r = await api(`/api/develop?id=${id}`).catch(e => ({error: e.message}));
+  if (!el.isConnected) return;
+  if (!r.available) { el.remove(); return; }
+  DEV.id = id; DEV.v = r.values; DEV.writable = r.writable;
+  patchItems([id], {d: r.edited ? 1 : undefined});
+  renderDev(el);
+}
+function renderDev(el) {
+  const v = DEV.v, edited = devEdited(v);
+  const slider = ([k, name]) => {
+    const [min, max, step] = devRange(k);
+    const val = v[k] != null ? v[k] : k === "Temperature" ? 5500 : 0;
+    const zero = k !== "Temperature" && k !== "Tint" ? (0 - min) / (max - min) * 100 : null;
+    return `<div class="dv-row${v[k] == null ? " unset" : ""}" data-k="${k}">
+      <label title="Doppio clic: torna a zero">${name}</label><output>${devFmt(k, v[k])}</output>
+      <input type="range" class="dv-${k}" min="${min}" max="${max}" step="${step}" value="${devToSlider(k, val)}"${DEV.writable ? "" : " disabled"}${zero != null ? ` style="--z:${zero}%"` : ""}></div>`;
+  };
+  el.innerHTML = `<button class="dv-head" data-dv-toggle>${ICON.dev}<span>Sviluppo</span>${edited ? `<i class="dv-dot" title="Regolazioni salvate nel DNG"></i>` : ""}${ICON.chevd}</button>
+    ${DEV.open ? `<div class="dv-body">
+      <div class="dv-seg"><button class="${v.ConvertToGrayscale ? "" : "on"}" data-dv-gray="0">Colore</button><button class="${v.ConvertToGrayscale ? "on" : ""}" data-dv-gray="1">Bianco e nero</button></div>
+      <div class="dv-wb"><span>Bilanciamento</span><select data-dv-wb>${DEV_WB.map(([k, t]) => `<option value="${k}"${v.WhiteBalance === k ? " selected" : ""}>${t}</option>`).join("")}${DEV_WB.some(([k]) => k === v.WhiteBalance) ? "" : `<option selected>${esc(v.WhiteBalance)}</option>`}</select></div>
+      ${DEV_ROWS.map(r => r === "-" ? `<div class="dv-sep"></div>` : slider(r)).join("")}
+      <div class="dv-foot"><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
+      <div class="dv-note">${DEV.writable ? "Salvate nel DNG: le ritrovi in Camera Raw e Lightroom. L'anteprima delle modifiche arriverà più avanti." : "Questo DNG non ha la sezione XMP: riconvertilo con Adobe DNG Converter per poterlo regolare."}</div>
+    </div>` : ""}`;
+}
+function devEdited(v) {
+  return !!v && (v.ConvertToGrayscale || (v.WhiteBalance && v.WhiteBalance !== "As Shot") ||
+    DEV_ROWS.some(r => r !== "-" && r[0] !== "Temperature" && r[0] !== "Tint" && v[r[0]]));
+}
+async function devSave(values, ids = [DEV.id], extra = {}) {
+  const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
+  if (!r) { if (DEV.id) refreshDev(); return; }
+  if (r.errori && r.errori.length) toast(`Non salvate in ${r.errori.length} foto: ${r.errori[0][1]}`);
+  if (r.values && ids.length === 1 && ids[0] === DEV.id) { DEV.v = r.values; const el = $("#info .devcard"); if (el) renderDev(el); }
+  // il segno «sviluppata» nelle miniature: per una foto lo sappiamo, per tante si ricarica la vista
+  if (ids.length > 1 || extra.paste) await reload(true); else { patchItems(ids, {d: r.edited ? 1 : undefined}); render(); }
+  return r;
+}
+function refreshDev() { const box = $("#info"); if (box.querySelector(".devcard")) fillDev(box); }
+function devCopy() {
+  if (!DEV.v || !S.sel.has(DEV.id)) return toast("Seleziona un DNG per copiarne le impostazioni di sviluppo");
+  const {WhiteBalance, ConvertToGrayscale} = DEV.v;
+  DEVCLIP = {WhiteBalance, ConvertToGrayscale};
+  for (const r of DEV_ROWS) if (r !== "-") DEVCLIP[r[0]] = DEV.v[r[0]];
+  toast("Impostazioni di sviluppo copiate: selezionale altre foto e premi ⇧⌘V");
+  const el = $("#info .devcard"); if (el) renderDev(el);
+}
+async function devPaste() {
+  if (!DEVCLIP) return toast("Prima copia le impostazioni da un DNG (⇧⌘C)");
+  const ids = selIds(); if (!ids.length) return;
+  const r = await devSave(DEVCLIP, ids, {paste: true});
+  if (r) { toast(`Impostazioni incollate in ${r.done.toLocaleString("it-IT")} DNG`); refreshDev(); }
+}
+async function devReset(ids) {
+  const r = await safe(() => api("/api/develop", {ids, reset: true}));
+  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); }
+}
+$("#info").addEventListener("input", e => {
+  const inp = e.target.closest(".devcard input[type=range]"); if (!inp) return;
+  const row = inp.closest(".dv-row"), k = row.dataset.k;
+  row.querySelector("output").textContent = devFmt(k, devFromSlider(k, inp.value));
+  row.classList.remove("unset");
+});
+$("#info").addEventListener("change", e => {
+  const inp = e.target.closest(".devcard input[type=range]");
+  if (inp) { const k = inp.closest(".dv-row").dataset.k; return devSave({[k]: devFromSlider(k, inp.value)}); }
+  const wb = e.target.closest("[data-dv-wb]");
+  if (wb) devSave({WhiteBalance: wb.value});
+});
+$("#info").addEventListener("dblclick", e => {
+  const lab = e.target.closest(".devcard .dv-row label"); if (!lab) return;
+  const k = lab.parentNode.dataset.k;
+  if (k === "Temperature" || k === "Tint") return devSave({WhiteBalance: "As Shot"});
+  devSave({[k]: 0});
+});
+$("#info").addEventListener("click", e => {
+  const card = e.target.closest(".devcard"); if (!card) return;
+  if (e.target.closest("[data-dv-toggle]")) {
+    DEV.open = !DEV.open; try { localStorage.setItem("devOpen", DEV.open ? "1" : "0"); } catch (err) { /* niente */ }
+    return renderDev(card);
+  }
+  const g = e.target.closest("[data-dv-gray]");
+  if (g) { const on = g.dataset.dvGray === "1"; if (on !== !!DEV.v.ConvertToGrayscale) devSave({ConvertToGrayscale: on}); return; }
+  if (e.target.closest("[data-dv-reset]")) return devReset([DEV.id]);
+  if (e.target.closest("[data-dv-copy]")) return devCopy();
+  if (e.target.closest("[data-dv-paste]")) return devPaste();
+});
 
 // pila: miniature dei componenti (clic: apri in Photoshop) e «Mostra le foto della pila»
 async function fillStackRow(box) {
@@ -1290,6 +1416,7 @@ document.addEventListener("keydown", async e => {
   }
   if (loupe && !mod && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); return loupeStep(e.key === "ArrowRight" ? 1 : -1); }
   const shortcut = mod && (e.shiftKey && e.key.toLowerCase() === "e" ? "exportSel" :
+    e.shiftKey && e.key.toLowerCase() === "c" ? "devCopy" : e.shiftKey && e.key.toLowerCase() === "v" ? "devPaste" :
     {a: "selectAll", e: "photoshop", r: "finder", k: "keywords", d: "selectNone", backspace: "deleteFiles", g: "stack",
      z: e.shiftKey ? "redo" : "undo",
      "[": "rotateLeft", "]": "rotateRight", arrowleft: "rotateLeft", arrowright: "rotateRight"}[e.key.toLowerCase()]);
@@ -1537,6 +1664,7 @@ const COMMANDS = {
   newColl: () => newCollection(false, selIds()), newSet: () => newCollection(true),
   stack: () => createStack(),
   undo: () => undoRedo(false), redo: () => undoRedo(true),
+  devCopy: () => devCopy(), devPaste: () => devPaste(),
   selectAll: () => {
     const a = document.activeElement;
     if (a && a.matches("input, textarea")) return a.select();
@@ -1761,6 +1889,10 @@ async function photoMenu() {
       {label: "Scartata", key: "X", checked: d && d.flag === -1, run: () => setMeta({flag: -1})},
       {label: "Nessuna", key: "U", checked: d && !d.flag, run: () => setMeta({flag: 0})}]},
     {label: "Aggiungi parole chiave…", key: "⌘K", run: COMMANDS.keywords},
+    devInSelection() && {label: "Sviluppo", sub: [
+      one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
+      {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
+      "-", {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
     "-",
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
@@ -2582,12 +2714,13 @@ async function importDrop(dt, fid) {
 // Un solo pannello sotto «Filtri»: etichetta, bandierina, formato, anno, luogo e dati di scatto
 // (fotocamera, obiettivo, focale, apertura, tempo, ISO), con i conteggi della vista (/api/facets).
 let searchT;
-const F0 = {label: "", flag: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
+const F0 = {label: "", flag: "", dev: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
 S.f = {...F0};
 S.ftext = {};                 // testo leggibile di ogni filtro attivo (etichette sotto il titolo)
-const FNAMES = {label: "Etichetta", flag: "Bandierina", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
+const FNAMES = {label: "Etichetta", flag: "Bandierina", dev: "Sviluppo", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
   focal: "Focale", fnum: "Apertura", expo: "Tempo", iso: "ISO"};
 const FLAGS = [["", "Tutte"], ["1", "Scelte"], ["-1", "Scartate"], ["0", "Senza"]];
+const DEVS = [["", "Tutti"], ["1", "Modificati"], ["0", "Non modificati"]];
 // filtri attivi, con il testo per le etichette sotto il titolo
 function activeFilters() {
   const out = [], q = $("#search").value.trim();
@@ -2639,7 +2772,9 @@ async function renderFilters() {
     const cnt = F.label[k] || 0, on = S.f.label === k;
     return `<button class="fp-sw lbl-${k}${on ? " on" : ""}" data-fk="label" data-fv="${k}" data-ft="${esc(name.toLowerCase())}" title="${esc(name)} · ${n(cnt)} foto"${!cnt && !on ? " disabled" : ""}></button>`;
   }).join("");
-  const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="1">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
+  const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="flag">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
+  const devN = (F.dev["0"] || 0) + (F.dev["1"] || 0);
+  const devs = devN || S.f.dev ? `<div class="fp-seg">${DEVS.map(([v, t]) => `<button class="${S.f.dev === v ? "on" : ""}" data-fk="dev" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="dev">${t}${v !== "" ? `<span>${n(F.dev[v] || 0)}</span>` : ""}</button>`).join("")}</div>` : "";
   // ogni gruppo lungo è una riga a tendina: «Fotocamera   Tutte ▾»; un clic apre l'elenco (uno alla volta)
   const dd = (k, title, items) => {
     items = items.map(x => ({value: String(x.value), label: x.label || String(x.value), n: x.n})).filter(x => x.n || S.f[k] === x.value);
@@ -2659,6 +2794,7 @@ async function renderFilters() {
     <div class="fp-scroll">
       ${group("Etichetta", `<div class="fp-sws">${labels}</div>`)}
       ${group("Bandierina", flags)}
+      ${devs ? group("Sviluppo dei DNG", devs) : ""}
       <div class="fp-dds">
         ${dd("ext", "Formato", F.ext)}
         ${dd("year", "Anno", F.year)}
@@ -2684,7 +2820,7 @@ $("#fpanel").addEventListener("click", e => {
   if (b) {
     const k = b.dataset.fk, v = b.dataset.fv;
     S.fpOpen = null;
-    if (b.dataset.seg) { S.f.flag = v; if (v) S.ftext.flag = b.dataset.ft; else delete S.ftext.flag; markFilters(); return reload(); }
+    if (b.dataset.seg) { S.f[k] = v; if (v) S.ftext[k] = b.dataset.ft; else delete S.ftext[k]; markFilters(); return reload(); }
     return setFilter(k, v, b.dataset.ft);
   }
   if (e.target.closest("[data-fclear]")) return clearFilters();
