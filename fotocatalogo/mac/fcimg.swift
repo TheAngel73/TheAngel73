@@ -13,7 +13,8 @@
 //       Resta aperto e sviluppa i RAW con Core Image (CIRAWFilter): legge una richiesta
 //       JSON per riga da stdin, {"src", "dst", "max", "rot", "q", "v": {regolazioni}},
 //       scrive un JPEG e risponde "ok" (o "errore: …") su stdout. Il RAW dell'ultima
-//       richiesta resta in memoria: muovendo un cursore non si rilegge il file dal NAS.
+//       richiesta resta in memoria (letto per intero: il file non resta aperto) e
+//       muovendo un cursore non si rilegge dal NAS.
 //       Le regolazioni hanno i nomi di Camera Raw (Exposure2012, Contrast2012…) ma gli
 //       algoritmi sono di Apple: la resa somiglia, non è identica.
 //
@@ -61,7 +62,13 @@ final class Developer {
 
         if src != path || raw == nil {
             raw = nil
-            guard let f = CIRAWFilter(imageURL: URL(fileURLWithPath: src)) else {
+            // il file si legge tutto e si chiude subito: un RAW tenuto aperto sul NAS (SMB)
+            // impedisce ad altri programmi di aprirlo (Photoshop: «errore di disco»)
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: src)) else {
+                throw DevError(message: "file non leggibile")
+            }
+            let hint = src.lowercased().hasSuffix(".dng") ? "com.adobe.raw-image" : nil
+            guard let f = CIRAWFilter(imageData: data, identifierHint: hint) else {
                 throw DevError(message: "RAW non leggibile")
             }
             raw = f

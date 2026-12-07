@@ -65,7 +65,10 @@ italiano**, con parole semplici e senza gergo.
 
 **Sviluppo vero (Core Image).** `fcimg serve` resta aperto (un solo processo, `thumbs.develop_render`,
 richieste JSON una per riga) e tiene in memoria il `CIRAWFilter` dell'ultimo file: muovendo un
-cursore non si rilegge il RAW dal NAS. Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
+cursore non si rilegge il RAW dal NAS. Il `CIRAWFilter` si crea dai byte (`imageData`), non
+dall'URL: con l'URL il file restava aperto sul NAS e Photoshop non riusciva ad aprirlo («errore di
+disco» o «tipo di file non riconosciuto», solo per l'ultimo DNG sviluppato; la copia sulla Scrivania
+si apriva). Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
 ombre con `CIHighlightShadowAdjust`; contrasto, bianchi, neri con una curva (`CIColorCurves` in sRGB);
 texture e chiarezza con `CIUnsharpMask` (raggio piccolo/grande); poi vividezza e saturazione. I
 coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. `POST /api/develop/render`
