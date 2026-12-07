@@ -963,6 +963,13 @@ function devPreview() {
   if (tgt === "loupe") DEV.fx = fx; else DEV.ifx = fx;
   devApplyFx();
 }
+// la foto in cima al pannello informazioni dopo un salvataggio: nuova miniatura (se non sta già
+// mostrando lo sviluppo dal vivo, un'immagine blob: più grande)
+function infoPrevRefresh(versions) {
+  const id = S.detail && S.detail.id, im = $("#info .prev img");
+  if (!id || !im || (versions && versions[id] == null) || im.src.startsWith("blob:")) return;
+  im.src = thumbURL(id);
+}
 async function devSave(values, ids = [DEV.id], extra = {}) {
   const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
   if (!r) { if (DEV.id) refreshDev(); return; }
@@ -970,6 +977,7 @@ async function devSave(values, ids = [DEV.id], extra = {}) {
   if (r.versions) {                              // miniature sviluppate di nuovo: nuovo indirizzo
     for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
     for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+    infoPrevRefresh(r.versions);
   }
   if (r.values && ids.length === 1 && ids[0] === DEV.id) {
     const v = DS.id === DEV.id && DS.values ? {...r.values, ...DS.values} : r.values;
@@ -1104,6 +1112,7 @@ async function devAuto(ids, wb = false) {
   if (r.versions) {
     for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
     for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) { it.v = r.versions[it.id]; it.d = r.edited ? 1 : undefined; }
+    infoPrevRefresh(r.versions);
   }
   if (one && r.values) { DEV.v = r.values; devRenderAll(); devRender(); }
   render();
@@ -1113,7 +1122,7 @@ async function devAuto(ids, wb = false) {
 async function devReset(ids) {
   await devFlush();
   const r = await safe(() => api("/api/develop", {ids, reset: true}));
-  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); }
+  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); infoPrevRefresh(); }
 }
 document.addEventListener("input", e => {
   const inp = e.target.closest(".devcard input[type=range]"); if (!inp) return;
@@ -3243,7 +3252,7 @@ async function onJobDone(j) {
   if (r.dng) { await loadTree(); reload(true); return dngSummary(r); }
   if (r.export) return exportSummary(r);
   if (r.devauto != null) {
-    await reload(true); refreshDev();
+    await reload(true); refreshDev(); infoPrevRefresh();
     return toast(`${r.wb ? "Bilanciamento automatico" : "Sviluppo automatico"}: ${r.devauto.toLocaleString("it-IT")} foto` + (r.errori.length ? `, non riuscito in ${r.errori.length} (${r.errori[0][0]}: ${r.errori[0][1]})` : "") + " · ⌘Z per annullare", !!r.errori.length);
   }
   if (r.saved) return saveSummary(r);
