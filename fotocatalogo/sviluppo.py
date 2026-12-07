@@ -440,21 +440,23 @@ def reset_values():
 # Bilanciamento del bianco, texture, chiarezza e foschia non si toccano.
 # I coefficienti (AUTO) si tarano confrontando con Lightroom: strumenti/taratura_auto.py.
 AUTO = {
-    # tarati sull'Auto di Lightroom di 25 foto di un saggio (strumenti/taratura_auto.py)
+    # tarati sull'Auto di Lightroom (versione di processo 15.4) di 231 foto di un saggio
+    # (strumenti/taratura_auto.py). Contrasto e vividezza di LR non seguono nulla di
+    # misurabile: meglio il loro valore tipico (gain 0) che una formula.
     "hi_ref": 0.99,          # l'esposizione guarda le parti più illuminate…
-    "hi_target": 1.54,       # …(luminanza lineare a cui portare il 99° percentile)
+    "hi_target": 1.02,       # …(luminanza lineare a cui portare il 99° percentile)
     "hi_weight": 0.39,       # …e la luminosità media delle parti non scure
     "dark_skip": 0.24,       # quota più scura della foto ignorata per la luminosità media
     "key_target": 0.165,
     "exp_min": -3.0, "exp_max": 4.0,
-    "knee": 0.66, "knee_slope": 0.29,   # oltre il ginocchio la correzione è smorzata
+    "knee": 0.66, "knee_slope": 0.32,   # oltre il ginocchio la correzione è smorzata
     "clip_stops": 2.0,       # al massimo tanti stop sopra il bianco per il 99° percentile
-    "hi_base": 40, "hi_per_stop": 10.5, "hi_per_ev": 30, "hi_max": 60,
-    "sh_frac": 91, "sh_kick": 16.5, "sh_max": 54, "sh_dark": 0.044,
-    "wh_base": 7, "wh_gain": 3, "wh_target": 0.8,
-    "bl_base": 13, "bl_gain": 135,
-    "co_target": 0.73, "co_gain": 16,
-    "vib_base": 19.3, "vib_sat": 0.024, "vib_gain": 6.5,
+    "hi_base": 88, "hi_per_stop": 10.5, "hi_per_ev": 30, "hi_max": 60,
+    "sh_frac": 151, "sh_kick": 13.4, "sh_max": 59, "sh_dark": 0.036,
+    "wh_base": 3.4, "wh_gain": 3.3, "wh_target": 0.8,
+    "bl_base": 11.4, "bl_gain": 204,
+    "co_base": 5, "co_target": 0.8, "co_gain": 0,
+    "vib_base": 15, "vib_sat": 0.25, "vib_gain": 0,
 }
 
 
@@ -523,7 +525,7 @@ def auto_values(stats, current=None):
 
     # contrasto: poco, in base a quanto sono distanti i toni
     spread = _srgb(pct(0.9) * g) - _srgb(pct(0.1) * g)
-    co = max(-15, min(20, round((a["co_target"] - spread) * a["co_gain"])))
+    co = max(-15, min(20, round(a["co_base"] + (a["co_target"] - spread) * a["co_gain"])))
 
     gray = bool((current or {}).get("ConvertToGrayscale"))
     vib = 0 if gray else max(0, min(30, round(a["vib_base"] + (a["vib_sat"] - stats.get("sat", 0.25)) * a["vib_gain"])))
