@@ -1141,6 +1141,54 @@ def develop_set(body):
     return out
 
 
+def _dev_auto_one(pid):
+    """Calcola e scrive lo sviluppo automatico di un DNG. Restituisce l'errore o None."""
+    path = _dev_path(pid)
+    if not path:
+        return None
+    try:
+        cur = sviluppo.read(path)
+        vals = sviluppo.auto_values(thumbs.develop_stats(path), cur)
+    except (OSError, RuntimeError, sviluppo.DevError, ValueError) as e:
+        return [os.path.basename(path), str(e)]
+    done, errors = _dev_write([pid], lambda _: vals)
+    return errors[0] if errors else None
+
+
+def develop_auto(body):
+    """«Auto»: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla
+    foto (sviluppo.auto_values). Una foto subito, tante come lavoro in background."""
+    ids = [pid for pid in ids_of(body) if _dev_path(pid)]
+    if not ids:
+        raise ValueError("Lo sviluppo automatico è disponibile per i DNG")
+    if not thumbs.find_devhelper():
+        raise ValueError("Lo sviluppo automatico funziona solo nell'app per Mac")
+    registra("Sviluppo automatico" if len(ids) == 1 else f"Sviluppo automatico ({len(ids)} foto)",
+             _dev_snapshot(ids), ids)
+    if len(ids) == 1:
+        err = _dev_auto_one(ids[0])
+        if err:
+            raise ValueError(f"Sviluppo automatico non riuscito: {err[1]}")
+        out = {"done": 1, "errori": []}
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            "SELECT id, added_at, mtime, rotation FROM photos WHERE id=?", (ids[0],))}
+        out.update(develop_get(ids[0]))
+        return out
+
+    def run(job):
+        errors = []
+        job.update(0, f"0 / {len(ids)}", total=len(ids))
+        for n, pid in enumerate(ids, 1):
+            if job.cancelled:
+                break
+            err = _dev_auto_one(pid)
+            if err:
+                errors.append(err)
+            job.update(n, f"{n} / {len(ids)}")
+        return {"devauto": len(ids) - len(errors), "errori": errors, "interrotta": job.cancelled}
+    return {"job": start_job(f"Sviluppo automatico di {len(ids)} foto", run).as_dict()}
+
+
 def set_meta(body):
     ids = ids_of(body)
     what = "Etichetta" if "label" in body else "Bandierina" if "flag" in body else "Valutazione"
@@ -1741,6 +1789,8 @@ class Handler(BaseHTTPRequestHandler):
             return gestione_file.folder_delete(cat, fid)
         if route == "meta":
             return set_meta(body)
+        if route == "develop/auto":
+            return develop_auto(body)
         if route == "develop":
             return develop_set(body)
         if route == "keywords":

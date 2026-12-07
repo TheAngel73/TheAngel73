@@ -788,6 +788,7 @@ button.link:hover { text-decoration: underline; background: none; }
 :is(#info, #loupe) .dv-sep { height: 1px; background: rgba(255,255,255,.06); margin: 9px 0 4px; }
 :is(#info, #loupe) .dv-foot { display: flex; gap: 6px; margin-top: 12px; }
 :is(#info, #loupe) .dv-foot button { flex: 1; font-size: 11.5px; padding: 4px 0; }
+:is(#info, #loupe) .dv-foot .dv-auto:not(:disabled) { color: var(--accent); font-weight: 600; }
 :is(#info, #loupe) .dv-note { margin-top: 8px; font-size: 10.5px; line-height: 1.4; color: var(--dim); opacity: .8; }
 .cell .devmark { position: absolute; right: 7px; top: 5px; display: flex; padding: 2px; border-radius: 4px;
   background: rgba(0,0,0,.55); color: #fff; }

@@ -864,7 +864,7 @@ function renderDev(el) {
       <div class="dv-seg"><button class="${v.ConvertToGrayscale ? "" : "on"}" data-dv-gray="0">Colore</button><button class="${v.ConvertToGrayscale ? "on" : ""}" data-dv-gray="1">Bianco e nero</button></div>
       <div class="dv-wb"><span>Bilanciamento</span><select data-dv-wb>${DEV_WB.map(([k, t]) => `<option value="${k}"${v.WhiteBalance === k ? " selected" : ""}>${t}</option>`).join("")}${DEV_WB.some(([k]) => k === v.WhiteBalance) ? "" : `<option selected>${esc(v.WhiteBalance)}</option>`}</select></div>
       ${DEV_ROWS.map(r => r === "-" ? `<div class="dv-sep"></div>` : slider(r)).join("")}
-      <div class="dv-foot"><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
+      <div class="dv-foot"><button class="dv-auto" data-dv-auto title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto"${DEV.writable && DEV.render ? "" : " disabled"}>Auto</button><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
       <div class="dv-note">${DEV.writable ? fixed ? (DEV.render ? "Salvate nel DNG pochi secondi dopo l'ultima modifica. Lo sviluppo è di macOS (Core Image): simile a Camera Raw, non identico." : "Salvate nel DNG pochi secondi dopo l'ultima modifica. L'anteprima è approssimata: lo sviluppo vero c'è solo nell'app per Mac.") : "Salvate nel DNG pochi secondi dopo l'ultima modifica: le ritrovi in Camera Raw e Lightroom. Per vederle in grande: doppio clic sulla foto, poi D." : "Questo DNG non ha la sezione XMP: riconvertilo con Adobe DNG Converter per poterlo regolare."}</div>
     </div>` : ""}`;
 }
@@ -1091,6 +1091,24 @@ async function devPaste() {
   const r = await devSave(DEVCLIP, ids, {paste: true});
   if (r) { toast(`Impostazioni incollate in ${r.done.toLocaleString("it-IT")} DNG`); refreshDev(); }
 }
+// «Auto»: i valori li calcola il server dallo sviluppo neutro della foto (sviluppo.auto_values);
+// per tante foto è un lavoro in background
+async function devAuto(ids) {
+  await devFlush();
+  const one = ids.length === 1 && ids[0] === DEV.id;
+  if (ids.length > 1) toast(`Sviluppo automatico di ${ids.length.toLocaleString("it-IT")} foto: lo trovi in basso`);
+  const r = await safe(() => api("/api/develop/auto", {ids}));
+  if (!r) return;
+  if (r.job) return pollJobs();
+  if (r.versions) {
+    for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+    for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) { it.v = r.versions[it.id]; it.d = r.edited ? 1 : undefined; }
+  }
+  if (one && r.values) { DEV.v = r.values; devRenderAll(); devRender(); }
+  render();
+  if (!one) refreshDev();
+  toast("Sviluppo automatico applicato (⌘Z per annullare)");
+}
 async function devReset(ids) {
   await devFlush();
   const r = await safe(() => api("/api/develop", {ids, reset: true}));
@@ -1173,6 +1191,7 @@ document.addEventListener("click", e => {
   }
   const g = e.target.closest("[data-dv-gray]");
   if (g) { const on = g.dataset.dvGray === "1"; if (on !== !!DEV.v.ConvertToGrayscale) devChange({ConvertToGrayscale: on}); return; }
+  if (e.target.closest("[data-dv-auto]")) return devAuto([DEV.id]);
   if (e.target.closest("[data-dv-reset]")) return devReset([DEV.id]);
   if (e.target.closest("[data-dv-copy]")) return devCopy();
   if (e.target.closest("[data-dv-paste]")) return devPaste();
@@ -2166,7 +2185,8 @@ async function photoMenu() {
     devInSelection() && {label: "Sviluppo", sub: [
       one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
       {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
-      "-", {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
+      "-", {label: one ? "Auto" : `Auto (${n.toLocaleString("it-IT")} foto)`, run: () => devAuto(selIds())},
+      {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
     "-",
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
@@ -3217,6 +3237,10 @@ async function onJobDone(j) {
   const r = j.result;
   if (r.dng) { await loadTree(); reload(true); return dngSummary(r); }
   if (r.export) return exportSummary(r);
+  if (r.devauto != null) {
+    await reload(true); refreshDev();
+    return toast(`Sviluppo automatico: ${r.devauto.toLocaleString("it-IT")} foto` + (r.errori.length ? `, non riuscito in ${r.errori.length} (${r.errori[0][0]}: ${r.errori[0][1]})` : "") + " · ⌘Z per annullare", !!r.errori.length);
+  }
   if (r.saved) return saveSummary(r);
   if (r.lrexport) return lrExportSummary(r.lrexport);
   if (r.gps) return;

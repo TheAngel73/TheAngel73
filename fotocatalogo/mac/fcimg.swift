@@ -18,6 +18,13 @@
 //       Le regolazioni hanno i nomi di Camera Raw (Exposure2012, Contrast2012…) ma gli
 //       algoritmi sono di Apple: la resa somiglia, non è identica.
 //
+//       Con {"cmd": "stats", "src"} risponde "ok {json}" con l'istogramma di uno sviluppo
+//       neutro (per lo sviluppo automatico); con "meta": true il JPEG porta i dati EXIF/GPS/IPTC
+//       dell'originale ("nogps" li toglie), con "width"/"height" ha larghezza o altezza fissa.
+//
+//   fcimg stats <file>…
+//       Le stesse misure in JSON, per tarare lo sviluppo automatico (strumenti/taratura_auto.py).
+//
 //   fcimg apps <file>
 //       Stampa in JSON le app che possono aprire il file (come «Apri con» del Finder):
 //       [{"name", "path", "default"}], la predefinita per prima.
@@ -53,7 +60,57 @@ final class Developer {
     let context = CIContext(options: [.cacheIntermediates: true])
     var path = ""
     var raw: CIRAWFilter? = nil
+    var data = Data()
     var asShot: (Float, Float) = (5000, 0)
+
+    // il file si legge tutto e si chiude subito: un RAW tenuto aperto sul NAS (SMB)
+    // impedisce ad altri programmi di aprirlo (Photoshop: «errore di disco»)
+    func load(_ src: String) throws -> CIRAWFilter {
+        if src == path, let f = raw { return f }
+        raw = nil
+        guard let d = try? Data(contentsOf: URL(fileURLWithPath: src)) else {
+            throw DevError(message: "file non leggibile")
+        }
+        let hint = src.lowercased().hasSuffix(".dng") ? "com.adobe.raw-image" : nil
+        guard let f = CIRAWFilter(imageData: d, identifierHint: hint) else {
+            throw DevError(message: "RAW non leggibile")
+        }
+        raw = f
+        data = d
+        path = src
+        asShot = (f.neutralTemperature, f.neutralTint)
+        return f
+    }
+
+    // Misure per lo sviluppo automatico: istogramma della luminanza (256 valori, sRGB) e
+    // saturazione media di uno sviluppo neutro piccolo («Come scattato», cursori a zero)
+    func stats(_ src: String) throws -> [String: Any] {
+        let f = try load(src)
+        f.exposure = 0
+        f.neutralTemperature = asShot.0
+        f.neutralTint = asShot.1
+        let native = f.nativeSize
+        let longest = Double(max(native.width, native.height))
+        f.scaleFactor = longest > 0 ? Float(min(1, 640 / longest)) : 1
+        guard let img = f.outputImage else { throw DevError(message: "sviluppo non riuscito") }
+        let w = Int(img.extent.width), h = Int(img.extent.height)
+        guard w > 0, h > 0 else { throw DevError(message: "immagine vuota") }
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        context.render(img, toBitmap: &buf, rowBytes: w * 4, bounds: img.extent, format: .RGBA8,
+                       colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        var hist = [Int](repeating: 0, count: 256)
+        var sat = 0.0
+        var i = 0
+        while i < buf.count {
+            let r = Double(buf[i]), g = Double(buf[i + 1]), b = Double(buf[i + 2])
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            hist[min(255, Int(y.rounded()))] += 1
+            let mx = max(r, g, b), mn = min(r, g, b)
+            if mx > 0 { sat += (mx - mn) / mx }
+            i += 4
+        }
+        return ["hist": hist, "sat": sat / Double(w * h), "w": w, "h": h]
+    }
 
     func render(_ req: [String: Any]) throws {
         guard let src = req["src"] as? String, let dst = req["dst"] as? String else {
@@ -62,25 +119,14 @@ final class Developer {
         let v = req["v"] as? [String: Any] ?? [:]
         func num(_ k: String) -> Double { (v[k] as? NSNumber)?.doubleValue ?? 0 }
         let maxEdge = (req["max"] as? NSNumber)?.doubleValue ?? 0
+        let fixedW = (req["width"] as? NSNumber)?.doubleValue ?? 0      // esportazione: larghezza
+        let fixedH = (req["height"] as? NSNumber)?.doubleValue ?? 0     // o altezza fissa
         let rot = (((req["rot"] as? NSNumber)?.intValue ?? 0) % 360 + 360) % 360
         let quality = (req["q"] as? NSNumber)?.doubleValue ?? 0.88
+        let meta = (req["meta"] as? Bool) ?? false                       // copia EXIF/GPS/IPTC
+        let noGPS = (req["nogps"] as? Bool) ?? false
 
-        if src != path || raw == nil {
-            raw = nil
-            // il file si legge tutto e si chiude subito: un RAW tenuto aperto sul NAS (SMB)
-            // impedisce ad altri programmi di aprirlo (Photoshop: «errore di disco»)
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: src)) else {
-                throw DevError(message: "file non leggibile")
-            }
-            let hint = src.lowercased().hasSuffix(".dng") ? "com.adobe.raw-image" : nil
-            guard let f = CIRAWFilter(imageData: data, identifierHint: hint) else {
-                throw DevError(message: "RAW non leggibile")
-            }
-            raw = f
-            path = src
-            asShot = (f.neutralTemperature, f.neutralTint)
-        }
-        let f = raw!
+        let f = try load(src)
 
         // nel RAW: esposizione e bilanciamento del bianco (temperatura e tinta di Camera Raw)
         f.exposure = Float(num("Exposure2012"))
@@ -93,7 +139,18 @@ final class Developer {
         }
         let native = f.nativeSize
         let longest = Double(max(native.width, native.height))
-        f.scaleFactor = maxEdge > 0 && longest > 0 ? Float(min(1, maxEdge / longest)) : 1
+        var scale = maxEdge > 0 && longest > 0 ? min(1, maxEdge / longest) : 1
+        if fixedW > 0 || fixedH > 0 {
+            // dimensioni a scala 1 già orientate, poi ruotate come nel catalogo
+            f.scaleFactor = 1
+            if let full = f.outputImage?.extent, full.width > 0, full.height > 0 {
+                let turned = rot == 90 || rot == 270
+                let fw = Double(turned ? full.height : full.width), fh = Double(turned ? full.width : full.height)
+                if fixedW > 0 { scale = min(scale, fixedW / fw) }
+                if fixedH > 0 { scale = min(scale, fixedH / fh) }
+            }
+        }
+        f.scaleFactor = Float(scale)
         guard var img = f.outputImage else { throw DevError(message: "sviluppo non riuscito") }
         let extent = img.extent
         let size = Double(max(extent.width, extent.height))
@@ -212,9 +269,41 @@ final class Developer {
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
 
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        let opts = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]
-        try context.writeJPEGRepresentation(of: img, to: URL(fileURLWithPath: dst), colorSpace: space, options: opts)
+        if !meta {
+            let opts = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]
+            try context.writeJPEGRepresentation(of: img, to: URL(fileURLWithPath: dst), colorSpace: space, options: opts)
+            return
+        }
+        // esportazione: JPEG con i dati EXIF/GPS/IPTC dell'originale, orientamento «normale»
+        guard let cg = context.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: space),
+              let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dst) as CFURL, "public.jpeg" as CFString, 1, nil) else {
+            throw DevError(message: "scrittura non riuscita")
+        }
+        var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        if let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            var keys = [kCGImagePropertyExifDictionary, kCGImagePropertyIPTCDictionary, kCGImagePropertyTIFFDictionary]
+            if !noGPS { keys.append(kCGImagePropertyGPSDictionary) }
+            for k in keys { if let x = p[k] { props[k] = x } }
+        }
+        props[kCGImagePropertyOrientation] = 1
+        if var tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            props[kCGImagePropertyTIFFDictionary] = tiff
+        }
+        CGImageDestinationAddImage(dest, cg, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { throw DevError(message: "scrittura non riuscita") }
     }
+}
+
+if args.count >= 3 && args[1] == "stats" {           // per la taratura dello sviluppo automatico
+    let dev = Developer()
+    var all: [String: Any] = [:]
+    for p in args.dropFirst(2) {
+        do { all[p] = try dev.stats(p) } catch { all[p] = ["errore": "\(error)"] }
+    }
+    FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: all))
+    exit(0)
 }
 
 if args.count == 2 && args[1] == "serve" {
@@ -223,7 +312,16 @@ if args.count == 2 && args[1] == "serve" {
         var answer = "ok"
         if let data = line.data(using: .utf8),
            let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            do { try autoreleasepool { try dev.render(req) } }
+            do {
+                try autoreleasepool {
+                    if (req["cmd"] as? String) == "stats", let src = req["src"] as? String {
+                        let st = try dev.stats(src)
+                        answer = "ok " + String(data: try JSONSerialization.data(withJSONObject: st), encoding: .utf8)!
+                    } else {
+                        try dev.render(req)
+                    }
+                }
+            }
             catch let e as DevError { answer = "errore: " + e.message }
             catch { answer = "errore: " + error.localizedDescription }
         } else {

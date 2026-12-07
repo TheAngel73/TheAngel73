@@ -188,6 +188,11 @@ rimozione foschia, vividezza e saturazione.
   Invio conferma, Esc annulla, ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo.
   **Doppio clic sul nome** di un cursore: torna a zero (su Temperatura e Tinta: bilanciamento
   «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
+- **Auto** (nel pannello Sviluppo, o tasto destro › Sviluppo › **Auto** su tante foto insieme):
+  esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto, come
+  «Auto» di Lightroom. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
+  fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
+  Su tante foto è un lavoro in background; ⌘Z annulla tutto insieme. Solo nell'app per Mac.
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
@@ -204,7 +209,8 @@ rimozione foschia, vividezza e saturazione.
 - **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche: vengono sviluppate
   dal RAW (un attimo più lente da preparare la prima volta). Quelle dei DNG regolati solo in
   Lightroom o Camera Raw restano l'anteprima salvata da Adobe nel file, già giusta.
-  L'esportazione in JPEG per ora non applica le modifiche.
+- **Esporta JPEG** applica lo sviluppo ai DNG che hanno regolazioni (di Provinia, Camera Raw o
+  Lightroom), con lo sviluppo di macOS: simile a quello di Adobe, non identico.
 
 ## Duplicati ed eliminazione
 

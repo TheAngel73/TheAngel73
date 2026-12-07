@@ -429,3 +429,98 @@ def reset_values():
     v = {k: d for k, (_, _, _, d) in BASE.items()}
     v.update({"WhiteBalance": "As Shot", "ConvertToGrayscale": False})
     return v
+
+
+# ---------------------------------------------------------------- sviluppo automatico
+# Dalle misure di uno sviluppo neutro (fcimg serve, cmd «stats»: istogramma della luminanza in
+# sRGB e saturazione media) calcola esposizione, contrasto, luci, ombre, bianchi, neri e
+# vividezza, come fa «Auto» di Camera Raw. Pensato anche per il palco: l'esposizione si regola
+# sulle parti illuminate (il fondo nero non conta), le luci si recuperano quanto serve a non
+# bruciare i soggetti, le ombre si aprono in proporzione a quanto della foto resta scuro.
+# Bilanciamento del bianco, texture, chiarezza e foschia non si toccano.
+# I coefficienti (AUTO) si tarano confrontando con Lightroom: strumenti/taratura_auto.py.
+AUTO = {
+    "hi_ref": 0.99,          # l'esposizione si regola soprattutto su questo percentile…
+    "hi_target": 0.42,       # …che deve arrivare a questa luminanza lineare (~0,68 in sRGB)
+    "hi_weight": 0.85,       # il resto lo decide la luminosità media delle parti non scure
+    "dark_skip": 0.40,       # quota più scura della foto ignorata per la luminosità media
+    "key_target": 0.12,
+    "exp_min": -3.0, "exp_max": 4.0,
+    "clip_stops": 2.0,       # al massimo tanti stop sopra il bianco per il 99° percentile
+    "hi_base": 40, "hi_per_stop": 25, "hi_max": 90,
+    "sh_frac": 110, "sh_kick": 15, "sh_max": 75, "sh_dark": 0.02,
+    "wh_base": 15, "wh_gain": 60, "wh_target": 0.92,
+    "bl_base": 8, "bl_gain": 150,
+    "co_target": 0.6, "co_gain": 20,
+    "vib_base": 15, "vib_sat": 0.25, "vib_gain": 40,
+}
+
+
+def _lin(v):
+    v = v / 255.0
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(x):
+    x = max(0.0, min(1.0, x))
+    return 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
+
+
+def auto_values(stats, current=None):
+    """Valori del pannello Base calcolati dalle misure; `current` (le regolazioni attuali) dà
+    ciò che l'automatico non tocca. Restituisce solo le chiavi da scrivere."""
+    import math
+    a = AUTO
+    hist = stats["hist"]
+    n = float(sum(hist)) or 1.0
+    lin = [_lin(v) for v in range(256)]
+
+    def pct(p):                      # luminanza lineare al percentile p (0-1)
+        c = 0
+        for v, k in enumerate(hist):
+            c += k
+            if c >= p * n:
+                return lin[v]
+        return lin[255]
+
+    # esposizione: soprattutto le parti più illuminate (il fondo nero del palco non deve
+    # schiarire la foto), un po' la media logaritmica delle parti non scure
+    skip, acc, tot, c = a["dark_skip"] * n, 0.0, 0.0, 0.0
+    for v, k in enumerate(hist):
+        if not k:
+            continue
+        take = k if c >= skip else max(0.0, c + k - skip)
+        c += k
+        if take:
+            acc += take * math.log(max(lin[v], 1e-4))
+            tot += take
+    key = math.exp(acc / tot) if tot else 0.18
+    e_key = math.log2(a["key_target"] / max(key, 1e-4))
+    e_hi = math.log2(a["hi_target"] / max(pct(a["hi_ref"]), 1e-4))
+    e = a["hi_weight"] * e_hi + (1 - a["hi_weight"]) * e_key
+    p99 = pct(0.99)
+    if p99 > 0:
+        e = min(e, math.log2(2 ** a["clip_stops"] / p99))        # non bruciare troppo
+    e = max(a["exp_min"], min(a["exp_max"], e))
+    g = 2 ** e
+
+    # luci: quanto le parti più chiare finiscono sopra il bianco
+    over = math.log2(max(pct(0.995) * g, 1e-4))                 # stop sopra il bianco
+    hi = -max(0, min(a["hi_max"], round(a["hi_base"] + a["hi_per_stop"] * over))) if over > -1.6 else 0
+
+    # ombre: la parte della foto che resta scura
+    dark = sum(k for v, k in enumerate(hist) if lin[v] * g < a["sh_dark"]) / n
+    sh = max(0, min(a["sh_max"], round(a["sh_frac"] * dark + a["sh_kick"] * min(1.0, dark * 10))))
+
+    # bianchi e neri: gli estremi
+    wh = max(-20, min(40, round(a["wh_base"] + a["wh_gain"] * (a["wh_target"] - _srgb(pct(0.998) * g)))))
+    bl = -max(0, min(40, round(a["bl_base"] + a["bl_gain"] * _srgb(pct(0.005) * g))))
+
+    # contrasto: poco, in base a quanto sono distanti i toni
+    spread = _srgb(pct(0.9) * g) - _srgb(pct(0.1) * g)
+    co = max(-15, min(20, round((a["co_target"] - spread) * a["co_gain"])))
+
+    gray = bool((current or {}).get("ConvertToGrayscale"))
+    vib = 0 if gray else max(0, min(30, round(a["vib_base"] + (a["vib_sat"] - stats.get("sat", 0.25)) * a["vib_gain"])))
+    return {"Exposure2012": round(e * 20) / 20, "Contrast2012": co, "Highlights2012": hi,
+            "Shadows2012": sh, "Whites2012": wh, "Blacks2012": bl, "Vibrance": vib}
