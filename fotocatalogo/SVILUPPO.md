@@ -89,6 +89,18 @@ regolate in Lightroom, non cambiano (decodificare il RAW dal NAS per ogni miniat
 griglia, la foto in cima al pannello informazioni (`DEV.ibase`, render a ~2× la larghezza del pannello).
 Il filtro `#dvf` sta fuori da `#loupe` (dentro un elemento nascosto WebKit potrebbe ignorarlo).
 
+**Sviluppo automatico.** `fcimg serve` con `{"cmd": "stats"}` risponde `ok {json}`: istogramma
+della luminanza (256 valori, sRGB) e saturazione media di uno sviluppo neutro a 640 px.
+`sviluppo.auto_values` ne ricava i valori (coefficienti in `sviluppo.AUTO`): l'esposizione segue
+soprattutto il 99° percentile (le parti illuminate del palco), poi luci/ombre/bianchi/neri da
+quanto finisce bruciato o chiuso. `POST /api/develop/auto` {ids}: una foto subito, tante come
+lavoro (risultato `devauto`). Taratura: `strumenti/taratura_auto.py` sul Mac, su DNG con l'Auto di
+Lightroom, stampa i due insiemi di valori e un JSON con le misure.
+
+**Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
+passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.
+Valori non identici a Camera Raw (algoritmi Adobe non pubblici): stessi parametri, resa simile.
+
 **Apri / Apri con.** ⌘E e il pulsante «Apri» usano l'app predefinita (`open`); «Apri con» elenca le app
 di `fcimg apps` (`GET /api/openwith?id=`, poi `open -a`), «Altra app…» le fa scegliere con
 `choose application` (osascript). Il comando `photoshop` resta per compatibilità ma non è più nei menu.
@@ -277,9 +289,6 @@ però il workflow compila).
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
 - raccolte smart; trascinamento verso il Finder anche nel browser;
-- sviluppo dei DNG: esportazione JPEG con le modifiche (`fcimg serve` a piena risoluzione,
-  come `get_full` per le foto con `devp`); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
-  (algoritmi Adobe non pubblici): stessi parametri, resa simile;
-- «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
-  per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato
-  con le modifiche (come «Modifica in» di Lightroom).
+- «Apri con» per i DNG verso app che non leggono le regolazioni `crs:` (Affinity Photo,
+  Pixelmator Pro…): passare un TIFF sviluppato con le modifiche (come «Modifica in» di Lightroom);
+- sviluppo automatico: bilanciamento del bianco automatico facoltativo (no di default: luci di scena).
