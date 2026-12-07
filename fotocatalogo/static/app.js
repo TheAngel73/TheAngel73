@@ -738,11 +738,13 @@ async function removeFromCurrentCollection() {
   const [k, v] = S.scope.split(":");
   const c = k === "collection" && S.tree.collections.find(c => c.id == v);
   if (!c || c.set || !S.sel.size) return;
-  const stacks = [...S.sel].filter(id => STACK.has(id)).length;
-  const f = await dialog("Togli dalla raccolta", `<p>Togliere ${S.sel.size} foto dalla raccolta «${esc(c.name)}»?</p>
-    ${stacks ? `<p>${stacks === 1 ? "La pila selezionata esce" : `Le ${stacks} pile selezionate escono`} dalla raccolta con tutte le sue foto.</p>` : ""}<p>I file non vengono toccati.</p>`, "Togli");
-  if (!f) return;
-  await safe(async () => { await api(`/api/collections/${c.id}/remove`, {ids: await withStacks(selIds())}); await loadTree(); reload(true); S.sel.clear(); selChanged(); });
+  // senza conferma: i file non vengono toccati e ⌘Z rimette le foto nella raccolta
+  const n = S.sel.size;
+  await safe(async () => {
+    await api(`/api/collections/${c.id}/remove`, {ids: await withStacks(selIds())});
+    await loadTree(); reload(true); S.sel.clear(); selChanged();
+    toast(`${n === 1 ? "Foto tolta" : `${n.toLocaleString("it-IT")} foto tolte`} da «${c.name}» (⌘Z per annullare)`);
+  });
 }
 
 // ================================================================ pannello info
