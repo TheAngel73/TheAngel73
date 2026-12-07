@@ -882,13 +882,12 @@ function devSet(id, r) {
 // Modo Sviluppo nella vista singola: la foto grande e i cursori a destra (D per entrare e uscire)
 function devMode(on) {
   if (on === !!DEV.mode) return;
-  const it = itemAt(loupeIdx);
-  if (on && (!it || (it.x || "").toLowerCase() !== "dng")) return toast("Lo sviluppo è disponibile per i DNG");
+  if (on && !L.devId) return toast("Lo sviluppo è disponibile per i DNG");
   DEV.mode = on;
   $("#loupe").classList.toggle("dev-mode", on);
   $("#loupe-dev").hidden = !on;
   $("#loupe-devbtn").classList.toggle("on", on);
-  if (on) devLoupeLoad(it.id); else { devFlush(); DEV.fx = false; loupeFilter(); }
+  if (on) devLoupeLoad(L.devId); else { devFlush(); DEV.fx = false; loupeFilter(); }
   loupeLayout();
 }
 async function devLoupeLoad(id, keep = false) {
@@ -1379,9 +1378,12 @@ function openLoupe(i, alt = null) {
   if (it.p) pb.innerHTML = `<span class="${raw ? "" : "on"}">${esc(it.x.toUpperCase())}</span><span class="${raw ? "on" : ""}">${esc(it.p.x.toUpperCase())}</span>`;
   L.raw = raw;
   loupeStackRow(it, showId);
-  const dng = (it.x || "").toLowerCase() === "dng" && !it.m;
+  // si sviluppa la foto mostrata: anche il DNG gemello di un JPG o un componente della pila
+  const showX = alt ? (/\.([^.]+)$/.exec(alt.n) || [])[1] || "" : it.x || "";
+  const dng = showX.toLowerCase() === "dng" && !(showId === it.id && it.m);
+  L.devId = dng ? showId : null;
   $("#loupe-devbtn").hidden = !dng;
-  if (DEV.mode) devLoupeLoad(dng ? it.id : null);
+  if (DEV.mode) devLoupeLoad(L.devId);
   Object.assign(L, {i, id: showId, z: 1, tx: 0, ty: 0, natW: 0, full: "no", dev: false, video: isVideo(it.x)});
   stopVideo();
   limg.hidden = L.video;
