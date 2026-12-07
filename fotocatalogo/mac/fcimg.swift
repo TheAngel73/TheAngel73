@@ -125,6 +125,11 @@ final class Developer {
         var buf = [Float](repeating: 0, count: w * h * 4)
         context.render(img, toBitmap: &buf, rowBytes: w * 16, bounds: img.extent, format: .RGBAf,
                        colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+        // per la taratura (strumenti/taratura_auto.py): FCIMG_AWB_SIGMA quanto contano i pixel
+        // colorati (grande = media di tutta la foto), FCIMG_AWB_POW quanto contano quelli chiari
+        let env = ProcessInfo.processInfo.environment
+        let sigma = Double(env["FCIMG_AWB_SIGMA"] ?? "") ?? 0.35
+        let bright = Double(env["FCIMG_AWB_POW"] ?? "") ?? 0.5
         var sr = 0.0, sg = 0.0, sb = 0.0, sw = 0.0
         var i = 0
         while i < buf.count {
@@ -133,7 +138,7 @@ final class Developer {
             let mx = max(r, g, b), mn = min(r, g, b)
             if mx > 0.92 || mx < 0.004 { continue }
             let chroma = (mx - mn) / mx
-            let wgt = exp(-pow(chroma / 0.35, 2)) * sqrt(mx)
+            let wgt = exp(-pow(chroma / sigma, 2)) * pow(mx, bright)
             sr += r * wgt; sg += g * wgt; sb += b * wgt; sw += wgt
         }
         guard sw > 0 else { throw DevError(message: "foto troppo scura o bruciata") }
@@ -164,7 +169,7 @@ final class Developer {
             if abs(det) < 1e-9 { break }
             var dm = -(d * e.0 - b * e.1) / det, dt = -(-c * e.0 + a * e.1) / det
             dm = max(-120, min(120, dm)); dt = max(-40, min(40, dt))
-            m = max(20, min(500, m + dm)); t = max(-150, min(150, t + dt))
+            m = max(100, min(500, m + dm)); t = max(-150, min(150, t + dt))   // 2000–10000 K
         }
         f.neutralTemperature = asShot.0
         f.neutralTint = asShot.1
