@@ -190,13 +190,13 @@ rimozione foschia, vividezza e saturazione.
   «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
 - **Auto** (nel pannello Sviluppo, o tasto destro › Sviluppo › **Auto** su tante foto insieme):
   esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto, come
-  «Auto» di Lightroom. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
+  «Auto» di Lightroom e tarato sulle sue scelte. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
   fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
   Su tante foto è un lavoro in background; ⌘Z annulla tutto insieme. Solo nell'app per Mac.
 - **Bilanciamento Auto** (voce **Auto** del menu Bilanciamento, o tasto destro › Sviluppo ›
   **Bilanciamento automatico** su tante foto): temperatura e tinta calcolate dalla foto, come in
-  Camera Raw. È volutamente prudente (corregge a metà): con le luci di scena colorate una
-  correzione piena toglierebbe il colore voluto. Si ritocca con i cursori Temperatura e Tinta.
+  Camera Raw, tarato sull'Auto di Lightroom (anche con le luci di scena resta vicino a quello
+  che fa Lightroom). Si ritocca con i cursori Temperatura e Tinta.
 - Con **JPG e DNG accorpati** lo sviluppo vale per il DNG: nella vista singola passa al DNG
   (**V** o il pulsante JPG/DNG) e poi **D**.
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;

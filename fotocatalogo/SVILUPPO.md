@@ -98,26 +98,34 @@ una scena buiissima non va oltre +1,5/+2,4. Poi luci (legate all'esposizione dat
 bianchi e neri da quanto finisce bruciato o chiuso. `POST /api/develop/auto` {ids}: una foto
 subito, tante come lavoro (risultato `devauto`), ~0,4 s a foto.
 
-Taratura (dicembre 2026): 25 DNG di un saggio con l'Auto di LR (`crs:AutoToneDigest` nell'XMP),
-esclusa una ritoccata a mano dopo l'Auto (texture/chiarezza/bilanciamento toccati, valori tondi):
-attenzione a queste, l'XMP non distingue l'Auto puro da un Auto ritoccato. Coefficienti trovati
-con una discesa per coordinate sull'errore rispetto a LR, più un vincolo: due istogrammi
-«normali» sintetici devono avere esposizione ≈ 0 (altrimenti impara «+1,5 a tutto»). Errore
-medio: esposizione ±0,39 EV (la dispersione di LR stessa è 0,41), luci ±8, ombre ±11, neri ±6,
-vividezza ±1; i bianchi di LR qui non seguono nulla di misurabile (±16). Il confronto visivo si
+Taratura (dicembre 2026), due giri. Primo: 25 DNG di un saggio con l'Auto di LR fatto a suo
+tempo (`crs:AutoToneDigest` nell'XMP), esclusa una ritoccata a mano dopo l'Auto: l'XMP non
+distingue l'Auto puro da un Auto ritoccato. Secondo, quello che vale: le 231 foto dello stesso
+saggio con Auto di toni e bilanciamento rifatto in LR (processo 15.4). **Attenzione**: applicato
+dalla Libreria, LR salva solo `crs:AutoTone="True"`/`WhiteBalance="Auto"` e nel catalogo `-999999`
+(«da calcolare»); i numeri arrivano nel file solo dopo aver visto ogni foto nel modulo Sviluppo
+e salvato i metadati. Coefficienti trovati con una discesa per coordinate sull'errore rispetto a
+LR, più un vincolo: due istogrammi «normali» sintetici devono avere esposizione ≈ 0 (altrimenti
+impara «+1,5 a tutto»). Risultato (rms / mediana): esposizione 0,38 / 0,21 EV (la dispersione di
+LR è 0,57), luci 9,8 / 6, ombre 10 / 6, bianchi 13 / 6, neri 6,4 / 4. Luci, ombre e bianchi di LR
+non seguono nulla di misurabile dall'istogramma: l'errore è pari alla loro dispersione; contrasto
+e vividezza addirittura meglio fissi (5 e 15, `co_gain`/`vib_gain` a 0). Il confronto visivo si
 fa sviluppando la stessa foto in Provinia con i valori di LR e con i nostri (stesso motore).
 `strumenti/taratura_auto.py` sul Mac stampa i due insiemi di valori e un JSON con le misure.
 
 **Bilanciamento automatico.** `fcimg serve` con `{"cmd": "awb"}`: sviluppo a 240 px in RGB lineare,
-colore medio pesato verso i pixel quasi neutri (peso `exp(-(croma/0,35)²)·√max`, esclusi i
-bruciati e i quasi neri), poi fino a 5 passi di Newton su (mired, tinta) con lo jacobiano stimato
-sviluppando, finché blu−rosso e verde−magenta (in log) sono ~0. Risponde `asShot` e `auto` in
-scala Core Image, che coincide con quella di Camera Raw (0019: 3088/−2 contro 3100/−2 di LR):
-si scrivono così come sono, con `crs:WhiteBalance="Auto"` (Camera Raw/LR, leggendo «Auto»,
-ricalcolano il loro). `sviluppo.auto_wb` decide quanto avvicinarsi partendo da «Come scattato»
-(`AUTO_WB`: metà, al massimo 100 mired e 25 di tinta). Provvisorio, scelto a occhio: sulle luci
-viola/blu una correzione piena tirava al verde (tinta −50) e sui fasci blu nella foschia scaldava.
-Da tarare su foto con il bilanciamento «Auto» di Lightroom: `taratura_auto.py` stampa già i due.
+colore medio di tutta la foto («mondo grigio», esclusi i pixel bruciati e i quasi neri), poi fino
+a 5 passi di Newton su (mired, tinta) con lo jacobiano stimato sviluppando, finché blu−rosso e
+verde−magenta (in log) sono ~0. Risponde `asShot` e `auto` in scala Core Image, che coincide con
+quella di Camera Raw (0019: 3088/−2 contro 3100/−2 di LR): si scrivono così come sono, con
+`crs:WhiteBalance="Auto"`. `sviluppo.auto_wb` (`AUTO_WB`) si avvicina per il 75% partendo da
+«Come scattato» (in mired) e applica i limiti che usa LR: mai sotto 2850 K (il Tungsteno: 96
+foto su 231 di LR erano lì), tinta tra 0 e +30 (174 a 0, nessuna negativa), passi di 50 K.
+Taratura sulle 231 foto: pesare i pixel quasi neutri (prima idea) andava peggio di «Come
+scattato»; la media semplice dà differenza da LR con mediana 5,8 mired (~±50 K a 3000 K), rms 21,
+tinta rms 2. Varianti provate con `FCIMG_AWB_SIGMA` (quanto contano i pixel colorati; 1000 =
+media semplice) e `FCIMG_AWB_POW` (peso dei pixel chiari; 0 = nessuno). I limiti vengono da un
+saggio sotto luci da palco: su foto di giorno LR potrebbe usarne altri.
 
 **Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
 passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.

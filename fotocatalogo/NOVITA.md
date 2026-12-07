@@ -8,13 +8,13 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 
 **Sviluppo**
 - **Auto**: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto,
-  come «Auto» di Lightroom e tarato sulle sue scelte con le foto di un saggio. Pensato per il
+  come «Auto» di Lightroom e tarato sulle sue scelte con le 231 foto di un saggio. Pensato per il
   palco: l'esposizione segue le parti illuminate e il fondo nero resta nero. Dal pannello
   Sviluppo o, su tante foto insieme, dal tasto destro › Sviluppo › Auto (lavoro in background,
   ⌘Z annulla tutto).
 - **Bilanciamento Auto**: voce «Auto» del menu Bilanciamento (o tasto destro › Sviluppo ›
-  Bilanciamento automatico su tante foto), temperatura e tinta calcolate dalla foto; prudente
-  con le luci di scena.
+  Bilanciamento automatico su tante foto), temperatura e tinta calcolate dalla foto, tarate
+  anche queste sull'Auto di Lightroom.
 - Con JPG e DNG accorpati, nella vista singola si sviluppa il DNG passando a lui (V): prima
   diceva sempre «Lo sviluppo è disponibile per i DNG».
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
