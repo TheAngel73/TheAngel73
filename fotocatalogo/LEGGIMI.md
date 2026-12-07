@@ -193,6 +193,12 @@ rimozione foschia, vividezza e saturazione.
   «Auto» di Lightroom. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
   fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
   Su tante foto è un lavoro in background; ⌘Z annulla tutto insieme. Solo nell'app per Mac.
+- **Bilanciamento Auto** (voce **Auto** del menu Bilanciamento, o tasto destro › Sviluppo ›
+  **Bilanciamento automatico** su tante foto): temperatura e tinta calcolate dalla foto, come in
+  Camera Raw. È volutamente prudente (corregge a metà): con le luci di scena colorate una
+  correzione piena toglierebbe il colore voluto. Si ritocca con i cursori Temperatura e Tinta.
+- Con **JPG e DNG accorpati** lo sviluppo vale per il DNG: nella vista singola passa al DNG
+  (**V** o il pulsante JPG/DNG) e poi **D**.
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei

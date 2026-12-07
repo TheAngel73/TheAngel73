@@ -535,8 +535,10 @@ def auto_values(stats, current=None):
 # fcimg (cmd «awb») cerca temperatura e tinta che rendono neutri i pixel quasi neutri; qui si
 # decide quanto avvicinarsi partendo da «Come scattato» (in mired, la scala in cui la
 # temperatura si percepisce uniforme). Con le luci di scena colorate una correzione piena
-# toglierebbe il colore voluto: per questo la forza e i limiti.
-AUTO_WB = {"strength": 1.0, "max_mired": 150, "max_tint": 40}
+# toglierebbe il colore voluto: per questo la forza e i limiti. Provvisori (dicembre 2026):
+# scelti a occhio sulle foto di un saggio, da tarare sull'Auto di Lightroom quando ci saranno
+# foto con crs:WhiteBalance="Auto" (strumenti/taratura_auto.py stampa anche le misure awb).
+AUTO_WB = {"strength": 0.5, "max_mired": 100, "max_tint": 25}
 
 
 def auto_wb(awb):

@@ -108,6 +108,17 @@ vividezza ±1; i bianchi di LR qui non seguono nulla di misurabile (±16). Il co
 fa sviluppando la stessa foto in Provinia con i valori di LR e con i nostri (stesso motore).
 `strumenti/taratura_auto.py` sul Mac stampa i due insiemi di valori e un JSON con le misure.
 
+**Bilanciamento automatico.** `fcimg serve` con `{"cmd": "awb"}`: sviluppo a 240 px in RGB lineare,
+colore medio pesato verso i pixel quasi neutri (peso `exp(-(croma/0,35)²)·√max`, esclusi i
+bruciati e i quasi neri), poi fino a 5 passi di Newton su (mired, tinta) con lo jacobiano stimato
+sviluppando, finché blu−rosso e verde−magenta (in log) sono ~0. Risponde `asShot` e `auto` in
+scala Core Image, che coincide con quella di Camera Raw (0019: 3088/−2 contro 3100/−2 di LR):
+si scrivono così come sono, con `crs:WhiteBalance="Auto"` (Camera Raw/LR, leggendo «Auto»,
+ricalcolano il loro). `sviluppo.auto_wb` decide quanto avvicinarsi partendo da «Come scattato»
+(`AUTO_WB`: metà, al massimo 100 mired e 25 di tinta). Provvisorio, scelto a occhio: sulle luci
+viola/blu una correzione piena tirava al verde (tinta −50) e sui fasci blu nella foschia scaldava.
+Da tarare su foto con il bilanciamento «Auto» di Lightroom: `taratura_auto.py` stampa già i due.
+
 **Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
 passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.
 Valori non identici a Camera Raw (algoritmi Adobe non pubblici): stessi parametri, resa simile.

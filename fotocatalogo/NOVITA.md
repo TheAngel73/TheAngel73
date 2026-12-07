@@ -12,6 +12,11 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   palco: l'esposizione segue le parti illuminate e il fondo nero resta nero. Dal pannello
   Sviluppo o, su tante foto insieme, dal tasto destro › Sviluppo › Auto (lavoro in background,
   ⌘Z annulla tutto).
+- **Bilanciamento Auto**: voce «Auto» del menu Bilanciamento (o tasto destro › Sviluppo ›
+  Bilanciamento automatico su tante foto), temperatura e tinta calcolate dalla foto; prudente
+  con le luci di scena.
+- Con JPG e DNG accorpati, nella vista singola si sviluppa il DNG passando a lui (V): prima
+  diceva sempre «Lo sviluppo è disponibile per i DNG».
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
   con i metadati della foto.
 

@@ -7,6 +7,8 @@ metadati salvati nel file, ⌘S):
 
 Per ogni foto stampa i valori di Lightroom, quelli che calcolerebbe Provinia e le misure dello
 sviluppo neutro; in fondo un blocco JSON da mandare a chi tara i coefficienti (sviluppo.AUTO).
+Anche il bilanciamento del bianco (sviluppo.AUTO_WB): per tararlo servono foto con il
+bilanciamento «Auto» di Lightroom.
 Serve fcimg dell'app: si cerca in /Applications/Provinia.app, altrimenti FOTOCAT_IMGHELPER.
 """
 import json
@@ -59,7 +61,13 @@ def main(files):
         nome = os.path.basename(f)[-28:]
         print(f"{nome:28} {'LR':4} " + " ".join(f"{(lr.get(k) or 0):>7g}" for k in CHIAVI))
         print(f"{'':28} {'Prov':4} " + " ".join(f"{pv[k]:>7g}" for k in CHIAVI))
-        dati.append({"foto": os.path.basename(f), "lr": {k: lr.get(k) for k in CHIAVI}, "prov": pv,
+        wb = sviluppo.auto_wb(st["awb"]) if "awb" in st else {}
+        if wb:
+            print(f"{'':28} Bilanciamento LR {lr.get('WhiteBalance')} {lr.get('Temperature') or 0:g}/{lr.get('Tint') or 0:+g}"
+                  f" · come scattato {st['awb']['asShot'][0]:.0f}/{st['awb']['asShot'][1]:+.0f}"
+                  f" · Provinia Auto {wb['Temperature']}/{wb['Tint']:+d}")
+        dati.append({"foto": os.path.basename(f), "lr": {k: lr.get(k) for k in CHIAVI + ["WhiteBalance", "Temperature", "Tint"]},
+                     "prov": pv, "awb": st.get("awb"),
                      "sat": round(st.get("sat", 0), 4), "perc": percentili(st["hist"]),
                      "hist": st["hist"]})
     print("\nDa copiare e mandare (tutto il blocco):")
