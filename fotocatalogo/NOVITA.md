@@ -4,6 +4,46 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.5 — dicembre 2026
+
+Una versione dedicata allo **sviluppo dei DNG**: i cursori del pannello Base di Camera Raw
+dentro Provinia, salvati nel file e visti sulla foto grande. I cataloghi della 1.4 si aprono
+senza fare nulla (alla prima apertura il lavoro «Dati delle foto» legge le regolazioni dei DNG).
+
+**Sviluppo dei DNG**
+- Nel pannello informazioni la sezione **Sviluppo** (chiusa di default): colore o bianco e nero,
+  bilanciamento del bianco, temperatura e tinta, esposizione, contrasto, luci, ombre, bianchi,
+  neri, texture, chiarezza, rimozione foschia, vividezza e saturazione.
+- Le regolazioni si salvano **dentro il DNG** con i nomi di Camera Raw: aprendo la foto in
+  Photoshop i cursori sono già lì, e viceversa (in Lightroom: Metadati › Leggi metadati dal file).
+  I pixel del RAW non vengono toccati.
+- **Modo Sviluppo** nella vista singola: tasto **D** o il pulsante **Sviluppa**; la foto grande e
+  i cursori a destra, ← → per passare alle altre foto, Esc per uscire.
+- La foto viene **sviluppata davvero dal RAW** con Core Image di macOS (a piena risoluzione
+  ingrandendo al 100%); mentre trascini risponde subito con un'anteprima approssimata. La resa
+  è simile a Camera Raw, non identica.
+- Anche nella griglia la foto in cima al pannello mostra le modifiche mentre muovi i cursori.
+- **Valori a mano**: clic sul numero di un cursore, Invio per confermare, Tab per il successivo.
+- Si salva nel DNG qualche secondo dopo l'ultima modifica (o cambiando foto, uscendo, chiudendo
+  l'app), così il file sul NAS non si riscrive a ogni movimento. ⌘Z annulla.
+- **Copia** (⇧⌘C), **Incolla** (⇧⌘V) e **Reimposta** le regolazioni, anche su tante foto insieme.
+- **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche.
+- Le foto regolate hanno un segno nella miniatura; nei **Filtri** «Sviluppo dei DNG: Modificati /
+  Non modificati».
+
+**Aprire le foto**
+- Il pulsante **Apri** (⌘E) apre con l'app predefinita del Mac al posto di Photoshop.
+- Tasto destro › **Apri con**: le app che aprono quel tipo di file, come nel Finder, più
+  **Altra app…**; dal menu Foto › **Apri con…**.
+
+**Raccolte**
+- **Togli dalla raccolta** non chiede più conferma (i file non vengono toccati e ⌘Z rimette le
+  foto). L'eliminazione dal disco resta con la sua conferma.
+
+**Correzioni**
+- I cataloghi protetti da password si aprono anche dopo una chiusura imprevista dell'app (prima:
+  «File exists», da risolvere a mano).
+
 ## 1.4 — dicembre 2026
 
 Una versione per il lavoro di tutti i giorni: si vede subito cosa ha ogni foto mentre le si
