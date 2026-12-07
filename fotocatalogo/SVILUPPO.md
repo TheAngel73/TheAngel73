@@ -91,11 +91,22 @@ Il filtro `#dvf` sta fuori da `#loupe` (dentro un elemento nascosto WebKit potre
 
 **Sviluppo automatico.** `fcimg serve` con `{"cmd": "stats"}` risponde `ok {json}`: istogramma
 della luminanza (256 valori, sRGB) e saturazione media di uno sviluppo neutro a 640 px.
-`sviluppo.auto_values` ne ricava i valori (coefficienti in `sviluppo.AUTO`): l'esposizione segue
-soprattutto il 99° percentile (le parti illuminate del palco), poi luci/ombre/bianchi/neri da
-quanto finisce bruciato o chiuso. `POST /api/develop/auto` {ids}: una foto subito, tante come
-lavoro (risultato `devauto`). Taratura: `strumenti/taratura_auto.py` sul Mac, su DNG con l'Auto di
-Lightroom, stampa i due insiemi di valori e un JSON con le misure.
+`sviluppo.auto_values` ne ricava i valori (coefficienti in `sviluppo.AUTO`): l'esposizione mescola
+il 99° percentile (le parti illuminate del palco) e la media logaritmica delle parti non scure, con
+un **ginocchio**: oltre +0,66 EV la correzione è smorzata (×0,29), come fa Lightroom, che anche su
+una scena buiissima non va oltre +1,5/+2,4. Poi luci (legate all'esposizione data), ombre,
+bianchi e neri da quanto finisce bruciato o chiuso. `POST /api/develop/auto` {ids}: una foto
+subito, tante come lavoro (risultato `devauto`), ~0,4 s a foto.
+
+Taratura (dicembre 2026): 25 DNG di un saggio con l'Auto di LR (`crs:AutoToneDigest` nell'XMP),
+esclusa una ritoccata a mano dopo l'Auto (texture/chiarezza/bilanciamento toccati, valori tondi):
+attenzione a queste, l'XMP non distingue l'Auto puro da un Auto ritoccato. Coefficienti trovati
+con una discesa per coordinate sull'errore rispetto a LR, più un vincolo: due istogrammi
+«normali» sintetici devono avere esposizione ≈ 0 (altrimenti impara «+1,5 a tutto»). Errore
+medio: esposizione ±0,39 EV (la dispersione di LR stessa è 0,41), luci ±8, ombre ±11, neri ±6,
+vividezza ±1; i bianchi di LR qui non seguono nulla di misurabile (±16). Il confronto visivo si
+fa sviluppando la stessa foto in Provinia con i valori di LR e con i nostri (stesso motore).
+`strumenti/taratura_auto.py` sul Mac stampa i due insiemi di valori e un JSON con le misure.
 
 **Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
 passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.

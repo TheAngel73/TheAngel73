@@ -4,6 +4,17 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.6 — in preparazione
+
+**Sviluppo**
+- **Auto**: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto,
+  come «Auto» di Lightroom e tarato sulle sue scelte con le foto di un saggio. Pensato per il
+  palco: l'esposizione segue le parti illuminate e il fondo nero resta nero. Dal pannello
+  Sviluppo o, su tante foto insieme, dal tasto destro › Sviluppo › Auto (lavoro in background,
+  ⌘Z annulla tutto).
+- **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
+  con i metadati della foto.
+
 ## 1.5 — dicembre 2026
 
 Una versione dedicata allo **sviluppo dei DNG**: i cursori del pannello Base di Camera Raw
