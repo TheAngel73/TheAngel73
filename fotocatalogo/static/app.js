@@ -817,7 +817,7 @@ const DEV_ROWS = [
   ["Highlights2012", "Luci"], ["Shadows2012", "Ombre"], ["Whites2012", "Bianchi"], ["Blacks2012", "Neri"], "-",
   ["Texture", "Texture"], ["Clarity2012", "Chiarezza"], ["Dehaze", "Rimozione foschia"], "-",
   ["Vibrance", "Vividezza"], ["Saturation", "Saturazione"]];
-const DEV_WB = [["As Shot", "Come scattato"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
+const DEV_WB = [["As Shot", "Come scattato"], ["Auto", "Auto"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
   ["Tungsten", "Tungsteno"], ["Fluorescent", "Fluorescente"], ["Flash", "Flash"], ["Custom", "Personale"]];
 const DEV = {id: null, v: null, open: false};
 try { DEV.open = localStorage.getItem("devAperto") === "1"; } catch (e) { /* senza memoria del browser */ }   // chiusa di default
@@ -1092,12 +1092,14 @@ async function devPaste() {
 }
 // «Auto»: i valori li calcola il server dallo sviluppo neutro della foto (sviluppo.auto_values);
 // per tante foto è un lavoro in background
-async function devAuto(ids) {
+// wb: bilanciamento del bianco automatico (voce «Auto» del menu Bilanciamento) invece dei toni
+async function devAuto(ids, wb = false) {
   await devFlush();
   const one = ids.length === 1 && ids[0] === DEV.id;
-  if (ids.length > 1) toast(`Sviluppo automatico di ${ids.length.toLocaleString("it-IT")} foto: lo trovi in basso`);
-  const r = await safe(() => api("/api/develop/auto", {ids}));
-  if (!r) return;
+  const nome = wb ? "Bilanciamento automatico" : "Sviluppo automatico";
+  if (ids.length > 1) toast(`${nome} di ${ids.length.toLocaleString("it-IT")} foto: lo trovi in basso`);
+  const r = await safe(() => api("/api/develop/auto", {ids, wb}));
+  if (!r) { if (one) devRenderAll(); return; }   // il menu torna a com'era
   if (r.job) return pollJobs();
   if (r.versions) {
     for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
@@ -1106,7 +1108,7 @@ async function devAuto(ids) {
   if (one && r.values) { DEV.v = r.values; devRenderAll(); devRender(); }
   render();
   if (!one) refreshDev();
-  toast("Sviluppo automatico applicato (⌘Z per annullare)");
+  toast(`${nome} applicato (⌘Z per annullare)`);
 }
 async function devReset(ids) {
   await devFlush();
@@ -1126,7 +1128,7 @@ document.addEventListener("change", e => {
   const inp = e.target.closest(".devcard input[type=range]");
   if (inp) { const k = inp.closest(".dv-row").dataset.k; inp.blur(); return devChange({[k]: devFromSlider(k, inp.value)}); }
   const wb = e.target.closest("[data-dv-wb]");
-  if (wb) { wb.blur(); devChange({WhiteBalance: wb.value}); }
+  if (wb) { wb.blur(); if (wb.value === "Auto") devAuto([DEV.id], true); else devChange({WhiteBalance: wb.value}); }
 });
 $("#loupe-devbtn").onclick = () => devMode(!DEV.mode);
 document.addEventListener("dblclick", e => {
@@ -2188,6 +2190,7 @@ async function photoMenu() {
       one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
       {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
       "-", {label: one ? "Auto" : `Auto (${n.toLocaleString("it-IT")} foto)`, run: () => devAuto(selIds())},
+      {label: one ? "Bilanciamento automatico" : `Bilanciamento automatico (${n.toLocaleString("it-IT")} foto)`, run: () => devAuto(selIds(), true)},
       {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
     "-",
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
@@ -3241,7 +3244,7 @@ async function onJobDone(j) {
   if (r.export) return exportSummary(r);
   if (r.devauto != null) {
     await reload(true); refreshDev();
-    return toast(`Sviluppo automatico: ${r.devauto.toLocaleString("it-IT")} foto` + (r.errori.length ? `, non riuscito in ${r.errori.length} (${r.errori[0][0]}: ${r.errori[0][1]})` : "") + " · ⌘Z per annullare", !!r.errori.length);
+    return toast(`${r.wb ? "Bilanciamento automatico" : "Sviluppo automatico"}: ${r.devauto.toLocaleString("it-IT")} foto` + (r.errori.length ? `, non riuscito in ${r.errori.length} (${r.errori[0][0]}: ${r.errori[0][1]})` : "") + " · ⌘Z per annullare", !!r.errori.length);
   }
   if (r.saved) return saveSummary(r);
   if (r.lrexport) return lrExportSummary(r.lrexport);

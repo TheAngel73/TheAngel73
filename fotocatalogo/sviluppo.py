@@ -31,7 +31,7 @@ BASE = {
 # bilanciamento del bianco: i valori predefiniti di Camera Raw per i RAW
 WB_PRESETS = {"Daylight": (5500, 10), "Cloudy": (6500, 10), "Shade": (7500, 10),
               "Tungsten": (2850, 0), "Fluorescent": (3800, 21), "Flash": (5500, 0)}
-WB_NAMES = ("As Shot", "Custom") + tuple(WB_PRESETS)
+WB_NAMES = ("As Shot", "Auto", "Custom") + tuple(WB_PRESETS)
 KEYS = ("WhiteBalance",) + tuple(BASE) + ("ConvertToGrayscale",)
 
 
@@ -529,3 +529,25 @@ def auto_values(stats, current=None):
     vib = 0 if gray else max(0, min(30, round(a["vib_base"] + (a["vib_sat"] - stats.get("sat", 0.25)) * a["vib_gain"])))
     return {"Exposure2012": round(e * 20) / 20, "Contrast2012": co, "Highlights2012": hi,
             "Shadows2012": sh, "Whites2012": wh, "Blacks2012": bl, "Vibrance": vib}
+
+
+# Bilanciamento del bianco automatico (voce «Auto» del menu Bilanciamento, come in Camera Raw).
+# fcimg (cmd «awb») cerca temperatura e tinta che rendono neutri i pixel quasi neutri; qui si
+# decide quanto avvicinarsi partendo da «Come scattato» (in mired, la scala in cui la
+# temperatura si percepisce uniforme). Con le luci di scena colorate una correzione piena
+# toglierebbe il colore voluto: per questo la forza e i limiti.
+AUTO_WB = {"strength": 1.0, "max_mired": 150, "max_tint": 40}
+
+
+def auto_wb(awb):
+    """Valori da scrivere per il bilanciamento automatico, dalle misure di fcimg."""
+    a = AUTO_WB
+    t0, n0 = awb["asShot"]
+    t1, n1 = awb["auto"]
+    m0, m1 = 1e6 / max(t0, 1000), 1e6 / max(t1, 1000)
+    dm = max(-a["max_mired"], min(a["max_mired"], (m1 - m0) * a["strength"]))
+    dn = max(-a["max_tint"], min(a["max_tint"], (n1 - n0) * a["strength"]))
+    temp = 1e6 / max(20.0, m0 + dm)
+    lo, hi, _, _ = BASE["Temperature"]
+    return {"WhiteBalance": "Auto", "Temperature": int(round(max(lo, min(hi, temp)))),
+            "Tint": int(round(max(-150, min(150, n0 + dn))))}

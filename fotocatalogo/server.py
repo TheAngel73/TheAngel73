@@ -1141,14 +1141,20 @@ def develop_set(body):
     return out
 
 
-def _dev_auto_one(pid):
+def _dev_auto_vals(path, wb=False):
+    """Valori automatici di un DNG: i toni (Auto) o, con wb, il bilanciamento del bianco."""
+    if wb:
+        return sviluppo.auto_wb(thumbs.develop_awb(path))
+    return sviluppo.auto_values(thumbs.develop_stats(path), sviluppo.read(path))
+
+
+def _dev_auto_one(pid, wb=False):
     """Calcola e scrive lo sviluppo automatico di un DNG. Restituisce l'errore o None."""
     path = _dev_path(pid)
     if not path:
         return None
     try:
-        cur = sviluppo.read(path)
-        vals = sviluppo.auto_values(thumbs.develop_stats(path), cur)
+        vals = _dev_auto_vals(path, wb)
     except (OSError, RuntimeError, sviluppo.DevError, ValueError) as e:
         return [os.path.basename(path), str(e)]
     done, errors = _dev_write([pid], lambda _: vals)
@@ -1157,18 +1163,20 @@ def _dev_auto_one(pid):
 
 def develop_auto(body):
     """«Auto»: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla
-    foto (sviluppo.auto_values). Una foto subito, tante come lavoro in background."""
+    foto (sviluppo.auto_values); con "wb": true il bilanciamento del bianco automatico
+    (sviluppo.auto_wb). Una foto subito, tante come lavoro in background."""
     ids = [pid for pid in ids_of(body) if _dev_path(pid)]
+    wb = bool(body.get("wb"))
+    nome = "Bilanciamento automatico" if wb else "Sviluppo automatico"
     if not ids:
-        raise ValueError("Lo sviluppo automatico è disponibile per i DNG")
+        raise ValueError(("Il bilanciamento automatico" if wb else "Lo sviluppo automatico") + " è disponibile per i DNG")
     if not thumbs.find_devhelper():
-        raise ValueError("Lo sviluppo automatico funziona solo nell'app per Mac")
-    registra("Sviluppo automatico" if len(ids) == 1 else f"Sviluppo automatico ({len(ids)} foto)",
-             _dev_snapshot(ids), ids)
+        raise ValueError(f"{nome} funziona solo nell'app per Mac")
+    registra(nome if len(ids) == 1 else f"{nome} ({len(ids)} foto)", _dev_snapshot(ids), ids)
     if len(ids) == 1:
-        err = _dev_auto_one(ids[0])
+        err = _dev_auto_one(ids[0], wb)
         if err:
-            raise ValueError(f"Sviluppo automatico non riuscito: {err[1]}")
+            raise ValueError(f"{nome} non riuscito: {err[1]}")
         out = {"done": 1, "errori": []}
         out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
             "SELECT id, added_at, mtime, rotation FROM photos WHERE id=?", (ids[0],))}
@@ -1181,12 +1189,12 @@ def develop_auto(body):
         for n, pid in enumerate(ids, 1):
             if job.cancelled:
                 break
-            err = _dev_auto_one(pid)
+            err = _dev_auto_one(pid, wb)
             if err:
                 errors.append(err)
             job.update(n, f"{n} / {len(ids)}")
-        return {"devauto": len(ids) - len(errors), "errori": errors, "interrotta": job.cancelled}
-    return {"job": start_job(f"Sviluppo automatico di {len(ids)} foto", run).as_dict()}
+        return {"devauto": len(ids) - len(errors), "wb": wb, "errori": errors, "interrotta": job.cancelled}
+    return {"job": start_job(f"{nome} di {len(ids)} foto", run).as_dict()}
 
 
 def set_meta(body):

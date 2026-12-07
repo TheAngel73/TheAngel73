@@ -481,6 +481,14 @@ def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90, 
     return None if ok else msg
 
 
+def develop_awb(src, timeout=90):
+    """Bilanciamento del bianco automatico: {"asShot": [temp, tinta], "auto": [temp, tinta]}."""
+    ok, msg = _dev_request({"cmd": "awb", "src": src}, timeout)
+    if not ok:
+        raise RuntimeError(msg)
+    return json.loads(msg)
+
+
 def develop_stats(src, timeout=90):
     """Misure di uno sviluppo neutro per lo sviluppo automatico (istogramma, saturazione)."""
     ok, msg = _dev_request({"cmd": "stats", "src": src}, timeout)
