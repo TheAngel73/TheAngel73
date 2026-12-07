@@ -198,7 +198,10 @@ rimozione foschia, vividezza e saturazione.
   dimensioni dello schermo (a piena risoluzione se ingrandisci al 100%). Mentre trascini un
   cursore la foto risponde subito con un'anteprima approssimata, poi arriva lo sviluppo vero.
   Gli algoritmi sono di Apple, non di Adobe: la resa è simile a Camera Raw, non identica.
-- Le miniature per ora non mostrano le modifiche: arriverà più avanti.
+- **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche: vengono sviluppate
+  dal RAW (un attimo più lente da preparare la prima volta). Quelle dei DNG regolati solo in
+  Lightroom o Camera Raw restano l'anteprima salvata da Adobe nel file, già giusta.
+  L'esportazione in JPEG per ora non applica le modifiche.
 
 ## Duplicati ed eliminazione
 

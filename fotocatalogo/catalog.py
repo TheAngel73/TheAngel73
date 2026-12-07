@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS photos(
   missing INTEGER DEFAULT 0, added_at TEXT, rotation INTEGER DEFAULT 0,
   gps_lat REAL, gps_lon REAL, gps_read INTEGER DEFAULT 0, place TEXT,
   cam TEXT, lens TEXT, focal REAL, focal35 REAL, fnum REAL, expo REAL, iso INTEGER,
-  shot_read INTEGER DEFAULT 0, dev TEXT,
+  shot_read INTEGER DEFAULT 0, dev TEXT, devp INTEGER DEFAULT 0,
   UNIQUE(folder_id, filename));
 CREATE INDEX IF NOT EXISTS ix_photos_capture ON photos(capture_time);
 CREATE INDEX IF NOT EXISTS ix_photos_folder ON photos(folder_id);
@@ -80,7 +80,8 @@ ADDED_COLUMNS = [("rotation", "INTEGER DEFAULT 0"), ("gps_lat", "REAL"), ("gps_l
                  ("gps_read", "INTEGER DEFAULT 0"), ("place", "TEXT"), ("cam", "TEXT"), ("lens", "TEXT"),
                  ("focal", "REAL"), ("focal35", "REAL"), ("fnum", "REAL"), ("expo", "REAL"),
                  ("iso", "INTEGER"), ("shot_read", "INTEGER DEFAULT 0"),
-                 ("dev", "TEXT")]   # regolazioni dei DNG (sviluppo.py): NULL = da leggere, '' = nessuna
+                 ("dev", "TEXT"),   # regolazioni dei DNG (sviluppo.py): NULL = da leggere, '' = nessuna
+                 ("devp", "INTEGER DEFAULT 0")]   # 1 = regolato da Provinia: miniature sviluppate con Core Image
 
 
 # Nomi assegnati dalle fotocamere/telefoni (da rinominare): _DSC0001, DSC_0001, IMG_1234,

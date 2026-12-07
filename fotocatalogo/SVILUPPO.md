@@ -74,6 +74,14 @@ se i valori sono cambiati intanto, subito un'altra con gli ultimi; nel frattempo
 (`devPreview`) mostra la differenza dall'ultimo render arrivato (`DEV.base`). Su Linux senza fcimg
 resta solo il filtro; per provare il giro: `FOTOCAT_DEVHELPER` = uno script che risponde «ok».
 
+**Miniature delle foto regolate.** La colonna `devp` (1 = Provinia ha scritto le regolazioni
+nel DNG) resta anche se poi il file cambia altrove: l'anteprima incorporata non segue le
+regolazioni (Lightroom con ⌘S scrive solo i metadati), quindi per queste foto miniature,
+anteprime e piena risoluzione si sviluppano con `fcimg serve` leggendo i valori dal file
+(`thumbs._dev_values`); se non riesce, l'anteprima incorporata come prima. Le altre foto, anche
+regolate in Lightroom, non cambiano (decodificare il RAW dal NAS per ogni miniatura sarebbe lento).
+`develop_set` restituisce le nuove `versions` così la griglia ricarica la miniatura.
+
 **Salvataggio ritardato.** `devChange` aggiorna subito `DEV.v` e accumula in `DS`; `devFlush` scrive
 dopo 4 s di quiete, cambiando foto, uscendo dallo Sviluppo, prima di ⌘Z, incolla e reimposta, alla
 chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
@@ -258,8 +266,8 @@ però il workflow compila).
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
 - raccolte smart; trascinamento verso il Finder anche nel browser;
-- sviluppo dei DNG, fase 3: miniature con le modifiche (render di `fcimg serve` invece
-  dell'anteprima incorporata, solo per le foto regolate in Provinia); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
+- sviluppo dei DNG: esportazione JPEG con le modifiche (`fcimg serve` a piena risoluzione,
+  come `get_full` per le foto con `devp`); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
   (algoritmi Adobe non pubblici): stessi parametri, resa simile;
 - «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
   per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato

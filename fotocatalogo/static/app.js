@@ -951,6 +951,10 @@ async function devSave(values, ids = [DEV.id], extra = {}) {
   const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
   if (!r) { if (DEV.id) refreshDev(); return; }
   if (r.errori && r.errori.length) toast(`Non salvate in ${r.errori.length} foto: ${r.errori[0][1]}`);
+  if (r.versions) {                              // miniature sviluppate di nuovo: nuovo indirizzo
+    for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+    for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+  }
   if (r.values && ids.length === 1 && ids[0] === DEV.id) {
     const v = DS.id === DEV.id && DS.values ? {...r.values, ...DS.values} : r.values;
     const same = JSON.stringify(v) === JSON.stringify(DEV.v);

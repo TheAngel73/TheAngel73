@@ -1083,7 +1083,9 @@ def _dev_write(ids, values_for):
             s, _ = sviluppo.write(path, values_for(pid))
             st = os.stat(path)
             with cat.write_lock:       # il file è cambiato per mano nostra: niente rilettura
-                cat.db.execute("UPDATE photos SET dev=?, size=?, mtime=? WHERE id=?",
+                # devp: l'anteprima incorporata nel DNG non mostra più le regolazioni, le
+                # miniature di questa foto si sviluppano dal RAW (thumbs._dev_values)
+                cat.db.execute("UPDATE photos SET dev=?, size=?, mtime=?, devp=1 WHERE id=?",
                                (dev_json(sviluppo.summary(s)), st.st_size, st.st_mtime, pid))
                 cat.db.commit()
             thumbs.drop_cached(THUMB_DIR, pid)
@@ -1131,6 +1133,9 @@ def develop_set(body):
     registra(what if len(ids) == 1 else f"{what} ({len(ids)} foto)", _dev_snapshot(ids), ids)
     done, errors = _dev_write(ids, lambda pid: values)
     out = {"done": len(done), "errori": errors}
+    if done:                                     # nuove miniature: la griglia le richiede
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            f"SELECT id, added_at, mtime, rotation FROM photos WHERE id IN ({','.join('?' * len(done))})", done)}
     if len(ids) == 1 and done:
         out.update(develop_get(ids[0]))
     return out
