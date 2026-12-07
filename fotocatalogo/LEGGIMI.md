@@ -187,7 +187,12 @@ rimozione foschia, vividezza e saturazione.
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
   **Filtri** c'è «Sviluppo dei DNG: Modificati / Non modificati».
-- Per ora l'anteprima e le miniature non mostrano le modifiche: arriverà più avanti.
+- **Modo Sviluppo nella vista singola**: aprendo un DNG a schermo intero, tasto **D** (o il
+  pulsante **Sviluppa** in basso) mostra i cursori a destra con la foto grande. **← →** passano
+  alle altre foto restando in Sviluppo; **Esc** o **D** escono.
+- L'anteprima mentre muovi i cursori è **approssimata**: mostra la differenza rispetto a come era
+  la foto quando l'hai aperta (luce, contrasto, colore, bianco e nero), non il vero sviluppo di
+  Camera Raw. Le miniature per ora non mostrano le modifiche: arriverà più avanti.
 
 ## Duplicati ed eliminazione
 

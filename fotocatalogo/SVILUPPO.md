@@ -240,8 +240,9 @@ però il workflow compila).
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
 - raccolte smart; trascinamento verso il Finder anche nel browser;
-- sviluppo dei DNG, fase 2: anteprima e miniature con le modifiche (Core Image, `CIRAWFilter`,
-  in fcimg); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
+- sviluppo dei DNG, fase 2: anteprima vera e miniature con le modifiche (Core Image, `CIRAWFilter`,
+  in fcimg; oggi il modo Sviluppo della vista singola usa un filtro SVG `#dvf` approssimato, calcolato
+  in `devPreview` come differenza dai valori all'apertura); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
   (algoritmi Adobe non pubblici): stessi parametri, resa simile;
 - «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
   per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato
