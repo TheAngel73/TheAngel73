@@ -853,7 +853,7 @@ function renderDev(el) {
     const val = v[k] != null ? v[k] : k === "Temperature" ? 5500 : 0;
     const zero = k !== "Temperature" && k !== "Tint" ? (0 - min) / (max - min) * 100 : null;
     return `<div class="dv-row${v[k] == null ? " unset" : ""}" data-k="${k}">
-      <label title="Doppio clic: torna a zero">${name}</label><output>${devFmt(k, v[k])}</output>
+      <label title="Doppio clic: torna a zero">${name}</label><output${DEV.writable ? ` tabindex="-1" title="Clic: scrivi il valore"` : ""}>${devFmt(k, v[k])}</output>
       <input type="range" class="dv-${k}" min="${min}" max="${max}" step="${step}" value="${devToSlider(k, val)}"${DEV.writable ? "" : " disabled"}${zero != null ? ` style="--z:${zero}%"` : ""}></div>`;
   };
   const fixed = el.classList.contains("dv-fixed"), open = fixed || DEV.open;
@@ -930,7 +930,7 @@ function devPreview() {
     else if (dW < 0) y -= -dW * 0.3 * Math.pow(y, 3);
     y = Math.max(0, Math.min(1, y));
     if (dB < 0) y = Math.pow(y, 1 + 1.5 * -dB * (1 - y));
-    else if (dB > 0) y = 1 - Math.pow(1 - y, 1 + 0.5 * dB * y);
+    else if (dB > 0) y = 1 - Math.pow(1 - y, 1 + 1.3 * dB * y);
     return Math.max(0, Math.min(1, y));
   };
   const table = Array.from({length: 33}, (_, i) => curve(i / 32).toFixed(4)).join(" ");
@@ -1084,8 +1084,55 @@ document.addEventListener("dblclick", e => {
   if (k === "Temperature" || k === "Tint") return devChange({WhiteBalance: "As Shot"});
   devChange({[k]: 0});
 });
+// valori a mano: clic sul numero, si scrive (anche con la virgola), Invio conferma, Esc annulla,
+// ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo
+const DEV_LIMITS = {Temperature: [2000, 50000, 50], Tint: [-150, 150, 1], Exposure2012: [-5, 5, 0.05]};
+const devLimits = k => DEV_LIMITS[k] || [-100, 100, 1];
+function devEditValue(out) {
+  const row = out.closest(".dv-row"), k = row.dataset.k, cardEl = row.closest(".devcard");
+  if (!DEV.writable || row.querySelector(".dv-num")) return;
+  const cur = devCur()[k];
+  const inp = document.createElement("input");
+  inp.className = "dv-num"; inp.type = "text"; inp.inputMode = "decimal"; inp.spellcheck = false;
+  inp.value = cur == null ? "" : k === "Exposure2012" ? (+cur).toFixed(2).replace(".", ",") : String(Math.round(cur));
+  out.hidden = true; out.after(inp); inp.focus(); inp.select();
+  let done = false;
+  const parse = () => {
+    const n = parseFloat(inp.value.trim().replace(/\s/g, "").replace("−", "-").replace(",", "."));
+    if (!isFinite(n)) return null;
+    const [min, max] = devLimits(k);
+    const v = Math.max(min, Math.min(max, n));
+    return k === "Exposure2012" ? Math.round(v * 100) / 100 : Math.round(v);
+  };
+  const finish = (save, next = 0) => {
+    if (done) return; done = true;
+    const v = save ? parse() : null;
+    inp.remove(); out.hidden = false;
+    if (v != null && v !== cur) devChange({[k]: v});
+    if (next) {             // dopo devChange le righe sono nuove (la scheda resta): si cerca per chiave
+      const all = [...cardEl.querySelectorAll(".dv-row")];
+      const i = all.findIndex(r => r.dataset.k === k), to = all[i + next];
+      if (to) devEditValue(to.querySelector("output"));
+    }
+  };
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    else if (e.key === "Tab") { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const [min, max, step] = devLimits(k), base = parse() ?? (k === "Temperature" ? 5500 : 0);
+      const v = Math.max(min, Math.min(max, base + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)));
+      inp.value = k === "Exposure2012" ? v.toFixed(2).replace(".", ",") : String(Math.round(v));
+      inp.select();
+    }
+  });
+  inp.addEventListener("blur", () => finish(true));
+}
 document.addEventListener("click", e => {
   const card = e.target.closest(".devcard"); if (!card) return;
+  const out = e.target.closest(".dv-row output");
+  if (out) return devEditValue(out);
   if (e.target.closest("[data-dv-toggle]")) {
     DEV.open = !DEV.open; try { localStorage.setItem("devAperto", DEV.open ? "1" : "0"); } catch (err) { /* niente */ }
     return renderDev(card);

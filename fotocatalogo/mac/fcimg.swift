@@ -113,8 +113,8 @@ final class Developer {
         }
 
         // curva dei toni: contrasto, luci in positivo, bianchi, neri (e la foschia)
-        let C = num("Contrast2012") / 100 + max(0, dehaze) * 0.3
-        let W = num("Whites2012") / 100, B = num("Blacks2012") / 100 - max(0, dehaze) * 0.25
+        let C = num("Contrast2012") / 100 + max(0, dehaze) * 0.15
+        let W = num("Whites2012") / 100 + max(0, dehaze) * 0.15, B = num("Blacks2012") / 100 - max(0, dehaze) * 0.08
         let Hp = max(0, H)
         if C != 0 || W != 0 || B != 0 || Hp != 0 {
             let n = 256
@@ -138,7 +138,7 @@ final class Developer {
                 if B < 0 {
                     y = pow(y, 1 + 1.5 * -B * (1 - y))
                 } else if B > 0 {
-                    y = 1 - pow(1 - y, 1 + 0.5 * B * y)
+                    y = 1 - pow(1 - y, 1 + 1.3 * B * y)
                 }
                 y = max(last, min(1, max(0, y)))          // sempre crescente
                 last = y
@@ -163,9 +163,15 @@ final class Developer {
             u.intensity = Float(amount)
             img = (u.outputImage ?? img).cropped(to: extent)
         }
-        let T = num("Texture") / 100
-        unsharp(T * (T < 0 ? 0.85 : 0.9), radius: max(1.5, size / 650))
-        unsharp(num("Clarity2012") / 100 * 0.3 + max(0, dehaze) * 0.15, radius: size * 0.008)
+        // in negativo una maschera con intensità −1 è una sfocatura: texture ammorbidisce i
+        // dettagli medi, chiarezza dà la resa morbida e un po' luminosa di Camera Raw
+        let T = num("Texture") / 100, Cl = num("Clarity2012") / 100
+        unsharp(T < 0 ? T * 1.0 : T * 0.9, radius: T < 0 ? max(2, size / 300) : max(1.5, size / 650))
+        if Cl < 0 {
+            unsharp(Cl * 0.75, radius: size * 0.02)
+        } else {
+            unsharp(Cl * 0.3 + max(0, dehaze) * 0.15, radius: size * 0.008)
+        }
 
         // vividezza, saturazione, bianco e nero
         let vib = num("Vibrance") / 100
@@ -176,7 +182,7 @@ final class Developer {
             img = vf.outputImage ?? img
         }
         let gray = (v["ConvertToGrayscale"] as? Bool) ?? ((v["ConvertToGrayscale"] as? NSNumber)?.boolValue ?? false)
-        let sat = gray ? 0 : max(0, 1 + num("Saturation") / 100 + max(0, vib) * 0.3 + dehaze * (dehaze > 0 ? 0.2 : 0.35))
+        let sat = gray ? 0 : max(0, 1 + num("Saturation") / 100 + max(0, vib) * 0.3 + dehaze * 0.4)
         if sat != 1 {
             let cc = CIFilter.colorControls()
             cc.inputImage = img

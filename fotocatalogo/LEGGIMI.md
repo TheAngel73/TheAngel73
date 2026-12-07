@@ -183,6 +183,8 @@ rimozione foschia, vividezza e saturazione.
   curve, nitidezza…) resta com'è.
 - Si salva nel DNG **4 secondi dopo l'ultima modifica** (o subito cambiando foto, uscendo dallo
   Sviluppo o chiudendo l'app): così muovendo i cursori non si riscrive di continuo il file sul NAS.
+  **Clic sul numero** di un cursore: si scrive il valore (anche con la virgola, es. «1,3»);
+  Invio conferma, Esc annulla, ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo.
   **Doppio clic sul nome** di un cursore: torna a zero (su Temperatura e Tinta: bilanciamento
   «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;

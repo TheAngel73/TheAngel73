@@ -768,6 +768,10 @@ button.link:hover { text-decoration: underline; background: none; }
 :is(#info, #loupe) .dv-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; margin-top: 5px; }
 :is(#info, #loupe) .dv-row label { font-size: 11.5px; color: var(--dim); cursor: default; user-select: none; -webkit-user-select: none; }
 :is(#info, #loupe) .dv-row output { font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+:is(#info, #loupe) .dv-row output[tabindex] { cursor: text; border-radius: 4px; padding: 0 3px; margin-right: -3px; }
+:is(#info, #loupe) .dv-row output[tabindex]:hover { background: rgba(255,255,255,.08); }
+:is(#info, #loupe) .dv-num { width: 58px; justify-self: end; font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: right;
+  padding: 1px 4px; margin: -2px -3px -2px 0; border-radius: 4px; border: 1px solid var(--accent); background: rgba(0,0,0,.35); color: var(--text); outline: none; }
 :is(#info, #loupe) .dv-row.unset output { color: var(--dim); }
 :is(#info, #loupe) .dv-row input[type=range] { grid-column: 1 / -1; width: 100%; margin: 1px 0 0; height: 14px; }
 :is(#info, #loupe) .dv-Temperature { accent-color: #c9b04a; }
