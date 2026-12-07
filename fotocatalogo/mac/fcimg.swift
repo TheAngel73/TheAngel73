@@ -115,7 +115,8 @@ final class Developer {
     }
 
     // Bilanciamento del bianco automatico: colore medio (RGB lineare) di uno sviluppo piccolo,
-    // pesando di più i pixel quasi neutri e saltando quelli bruciati o troppo scuri
+    // saltando i pixel bruciati o troppo scuri. Tarato sull'Auto di Lightroom: la media semplice
+    // («mondo grigio») gli somiglia molto più che pesare i pixel quasi neutri
     func awbMeasure(_ f: CIRAWFilter, _ temp: Float, _ tint: Float) throws -> (Double, Double, Double) {
         f.neutralTemperature = temp
         f.neutralTint = tint
@@ -128,8 +129,8 @@ final class Developer {
         // per la taratura (strumenti/taratura_auto.py): FCIMG_AWB_SIGMA quanto contano i pixel
         // colorati (grande = media di tutta la foto), FCIMG_AWB_POW quanto contano quelli chiari
         let env = ProcessInfo.processInfo.environment
-        let sigma = Double(env["FCIMG_AWB_SIGMA"] ?? "") ?? 0.35
-        let bright = Double(env["FCIMG_AWB_POW"] ?? "") ?? 0.5
+        let sigma = Double(env["FCIMG_AWB_SIGMA"] ?? "") ?? 1000
+        let bright = Double(env["FCIMG_AWB_POW"] ?? "") ?? 0
         var sr = 0.0, sg = 0.0, sb = 0.0, sw = 0.0
         var i = 0
         while i < buf.count {
@@ -145,7 +146,7 @@ final class Developer {
         return (sr / sw, sg / sw, sb / sw)
     }
 
-    // Temperatura e tinta (scala di Core Image) che rendono neutri i pixel quasi neutri:
+    // Temperatura e tinta (scala di Core Image, uguale a Camera Raw) che rendono neutra la media:
     // qualche passo di Newton su (mired, tinta) con lo jacobiano stimato sviluppando
     func awb(_ src: String) throws -> [String: Any] {
         let f = try load(src)

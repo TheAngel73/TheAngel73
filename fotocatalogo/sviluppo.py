@@ -532,13 +532,14 @@ def auto_values(stats, current=None):
 
 
 # Bilanciamento del bianco automatico (voce «Auto» del menu Bilanciamento, come in Camera Raw).
-# fcimg (cmd «awb») cerca temperatura e tinta che rendono neutri i pixel quasi neutri; qui si
+# fcimg (cmd «awb») cerca temperatura e tinta che rendono neutra la media della foto; qui si
 # decide quanto avvicinarsi partendo da «Come scattato» (in mired, la scala in cui la
-# temperatura si percepisce uniforme). Con le luci di scena colorate una correzione piena
-# toglierebbe il colore voluto: per questo la forza e i limiti. Provvisori (dicembre 2026):
-# scelti a occhio sulle foto di un saggio, da tarare sull'Auto di Lightroom quando ci saranno
-# foto con crs:WhiteBalance="Auto" (strumenti/taratura_auto.py stampa anche le misure awb).
-AUTO_WB = {"strength": 0.5, "max_mired": 100, "max_tint": 25}
+# temperatura si percepisce uniforme) e si applicano i limiti che usa Lightroom. Tarato su
+# 231 foto di un saggio con il bilanciamento «Auto» di Lightroom (dicembre 2026): LR non va
+# mai sotto 2850 K (il Tungsteno: 96 foto su 231 lì) né fuori da 0…+30 di tinta, a passi
+# di 50 K. Con forza 0,75 la differenza da LR ha mediana ~5 mired (±50 K a 3000 K), tinta ±2.
+AUTO_WB = {"strength": 0.75, "temp_min": 2850, "temp_max": 7500, "tint_min": 0, "tint_max": 30,
+           "temp_step": 50}
 
 
 def auto_wb(awb):
@@ -547,9 +548,8 @@ def auto_wb(awb):
     t0, n0 = awb["asShot"]
     t1, n1 = awb["auto"]
     m0, m1 = 1e6 / max(t0, 1000), 1e6 / max(t1, 1000)
-    dm = max(-a["max_mired"], min(a["max_mired"], (m1 - m0) * a["strength"]))
-    dn = max(-a["max_tint"], min(a["max_tint"], (n1 - n0) * a["strength"]))
-    temp = 1e6 / max(20.0, m0 + dm)
-    lo, hi, _, _ = BASE["Temperature"]
-    return {"WhiteBalance": "Auto", "Temperature": int(round(max(lo, min(hi, temp)))),
-            "Tint": int(round(max(-150, min(150, n0 + dn))))}
+    temp = 1e6 / max(20.0, m0 + (m1 - m0) * a["strength"])
+    temp = max(a["temp_min"], min(a["temp_max"], temp))
+    tint = max(a["tint_min"], min(a["tint_max"], n0 + (n1 - n0) * a["strength"]))
+    return {"WhiteBalance": "Auto", "Temperature": int(round(temp / a["temp_step"]) * a["temp_step"]),
+            "Tint": int(round(tint))}
