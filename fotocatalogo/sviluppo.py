@@ -440,19 +440,21 @@ def reset_values():
 # Bilanciamento del bianco, texture, chiarezza e foschia non si toccano.
 # I coefficienti (AUTO) si tarano confrontando con Lightroom: strumenti/taratura_auto.py.
 AUTO = {
-    "hi_ref": 0.99,          # l'esposizione si regola soprattutto su questo percentile…
-    "hi_target": 0.42,       # …che deve arrivare a questa luminanza lineare (~0,68 in sRGB)
-    "hi_weight": 0.85,       # il resto lo decide la luminosità media delle parti non scure
-    "dark_skip": 0.40,       # quota più scura della foto ignorata per la luminosità media
-    "key_target": 0.12,
+    # tarati sull'Auto di Lightroom di 25 foto di un saggio (strumenti/taratura_auto.py)
+    "hi_ref": 0.99,          # l'esposizione guarda le parti più illuminate…
+    "hi_target": 1.54,       # …(luminanza lineare a cui portare il 99° percentile)
+    "hi_weight": 0.39,       # …e la luminosità media delle parti non scure
+    "dark_skip": 0.24,       # quota più scura della foto ignorata per la luminosità media
+    "key_target": 0.165,
     "exp_min": -3.0, "exp_max": 4.0,
+    "knee": 0.66, "knee_slope": 0.29,   # oltre il ginocchio la correzione è smorzata
     "clip_stops": 2.0,       # al massimo tanti stop sopra il bianco per il 99° percentile
-    "hi_base": 40, "hi_per_stop": 25, "hi_max": 90,
-    "sh_frac": 110, "sh_kick": 15, "sh_max": 75, "sh_dark": 0.02,
-    "wh_base": 15, "wh_gain": 60, "wh_target": 0.92,
-    "bl_base": 8, "bl_gain": 150,
-    "co_target": 0.6, "co_gain": 20,
-    "vib_base": 15, "vib_sat": 0.25, "vib_gain": 40,
+    "hi_base": 40, "hi_per_stop": 10.5, "hi_per_ev": 30, "hi_max": 60,
+    "sh_frac": 91, "sh_kick": 16.5, "sh_max": 54, "sh_dark": 0.044,
+    "wh_base": 7, "wh_gain": 3, "wh_target": 0.8,
+    "bl_base": 13, "bl_gain": 135,
+    "co_target": 0.73, "co_gain": 16,
+    "vib_base": 19.3, "vib_sat": 0.024, "vib_gain": 6.5,
 }
 
 
@@ -498,6 +500,8 @@ def auto_values(stats, current=None):
     e_key = math.log2(a["key_target"] / max(key, 1e-4))
     e_hi = math.log2(a["hi_target"] / max(pct(a["hi_ref"]), 1e-4))
     e = a["hi_weight"] * e_hi + (1 - a["hi_weight"]) * e_key
+    if e > a["knee"]:                # come Lightroom: le foto molto scure si schiariscono meno
+        e = a["knee"] + (e - a["knee"]) * a["knee_slope"]
     p99 = pct(0.99)
     if p99 > 0:
         e = min(e, math.log2(2 ** a["clip_stops"] / p99))        # non bruciare troppo
@@ -506,7 +510,8 @@ def auto_values(stats, current=None):
 
     # luci: quanto le parti più chiare finiscono sopra il bianco
     over = math.log2(max(pct(0.995) * g, 1e-4))                 # stop sopra il bianco
-    hi = -max(0, min(a["hi_max"], round(a["hi_base"] + a["hi_per_stop"] * over))) if over > -1.6 else 0
+    over = max(over, -2.0)
+    hi = -max(0, min(a["hi_max"], round(a["hi_base"] + a["hi_per_stop"] * over + a["hi_per_ev"] * max(e, 0))))
 
     # ombre: la parte della foto che resta scura
     dark = sum(k for v, k in enumerate(hist) if lin[v] * g < a["sh_dark"]) / n
