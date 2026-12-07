@@ -925,7 +925,12 @@ function devPreview() {
     y = 0.5 + (y - 0.5) * (1 + dC * 0.6);                                       // contrasto
     y += dS * 0.18 * Math.exp(-Math.pow((y - 0.22) / 0.17, 2));                 // ombre
     y += dH * 0.18 * Math.exp(-Math.pow((y - 0.78) / 0.17, 2));                 // luci
-    y += dW * 0.12 * Math.pow(y, 4) + dB * 0.12 * Math.pow(1 - y, 4);           // bianchi e neri
+    // bianchi e neri come nello sviluppo vero (fcimg serve)
+    if (dW > 0) { const t = y * (1 + 1.1 * dW); y = t <= 0.8 ? t : 0.8 + 0.2 * (1 - Math.exp(-(t - 0.8) / 0.2)); }
+    else if (dW < 0) y -= -dW * 0.3 * Math.pow(y, 3);
+    y = Math.max(0, Math.min(1, y));
+    if (dB < 0) y = Math.pow(y, 1 + 1.5 * -dB * (1 - y));
+    else if (dB > 0) y = 1 - Math.pow(1 - y, 1 + 0.5 * dB * y);
     return Math.max(0, Math.min(1, y));
   };
   const table = Array.from({length: 33}, (_, i) => curve(i / 32).toFixed(4)).join(" ");

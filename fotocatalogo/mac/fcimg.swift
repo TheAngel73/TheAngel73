@@ -99,9 +99,22 @@ final class Developer {
             img = (hs.outputImage ?? img).cropped(to: extent)
         }
 
-        // curva dei toni: contrasto, luci in positivo, bianchi, neri (e un po' di foschia)
-        let C = num("Contrast2012") / 100 + dehaze * 0.3
-        let W = num("Whites2012") / 100, B = num("Blacks2012") / 100 - dehaze * 0.25
+        // foschia in negativo: un velo chiaro e freddo sopra la foto, come in Camera Raw
+        if dehaze < 0 {
+            let a = CGFloat(-dehaze * 0.62)
+            let m = CIFilter.colorMatrix()
+            m.inputImage = img
+            m.rVector = CIVector(x: 1 - a, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 1 - a, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 1 - a, w: 0)
+            m.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+            m.biasVector = CIVector(x: a * 0.30, y: a * 0.33, z: a * 0.55, w: 0)   // grigio-azzurro (luce lineare)
+            img = m.outputImage ?? img
+        }
+
+        // curva dei toni: contrasto, luci in positivo, bianchi, neri (e la foschia)
+        let C = num("Contrast2012") / 100 + max(0, dehaze) * 0.3
+        let W = num("Whites2012") / 100, B = num("Blacks2012") / 100 - max(0, dehaze) * 0.25
         let Hp = max(0, H)
         if C != 0 || W != 0 || B != 0 || Hp != 0 {
             let n = 256
@@ -113,8 +126,20 @@ final class Developer {
                 var y = x
                 y += C * 0.11 * sin(2 * Double.pi * (x - 0.5)) * (C > 0 ? 1 : 0.8)
                 y += Hp * 0.14 * exp(-pow((x - 0.8) / 0.18, 2))
-                y += W * 0.16 * pow(x, 3)
-                y += B * 0.16 * pow(1 - x, 3)
+                // bianchi: in positivo sposta il punto di bianco (con una spalla morbida)
+                if W > 0 {
+                    let t = y * (1 + 1.1 * W)
+                    y = t <= 0.8 ? t : 0.8 + 0.2 * (1 - exp(-(t - 0.8) / 0.2))
+                } else if W < 0 {
+                    y -= -W * 0.3 * pow(y, 3)
+                }
+                // neri: scuriscono (o schiariscono) soprattutto le ombre, sfumando verso le luci
+                y = min(1, max(0, y))
+                if B < 0 {
+                    y = pow(y, 1 + 1.5 * -B * (1 - y))
+                } else if B > 0 {
+                    y = 1 - pow(1 - y, 1 + 0.5 * B * y)
+                }
                 y = max(last, min(1, max(0, y)))          // sempre crescente
                 last = y
                 let c = Float32(y)
@@ -138,19 +163,20 @@ final class Developer {
             u.intensity = Float(amount)
             img = (u.outputImage ?? img).cropped(to: extent)
         }
-        unsharp(num("Texture") / 100 * 0.7, radius: max(1, size / 1500))
-        unsharp(num("Clarity2012") / 100 * 0.5 + dehaze * 0.2, radius: size * 0.02)
+        let T = num("Texture") / 100
+        unsharp(T * (T < 0 ? 0.85 : 0.9), radius: max(1.5, size / 650))
+        unsharp(num("Clarity2012") / 100 * 0.3 + max(0, dehaze) * 0.15, radius: size * 0.008)
 
         // vividezza, saturazione, bianco e nero
         let vib = num("Vibrance") / 100
         if vib != 0 {
             let vf = CIFilter.vibrance()
             vf.inputImage = img
-            vf.amount = Float(vib)
+            vf.amount = Float(vib * (vib > 0 ? 1.6 : 1))
             img = vf.outputImage ?? img
         }
         let gray = (v["ConvertToGrayscale"] as? Bool) ?? ((v["ConvertToGrayscale"] as? NSNumber)?.boolValue ?? false)
-        let sat = gray ? 0 : max(0, 1 + num("Saturation") / 100 + dehaze * 0.2)
+        let sat = gray ? 0 : max(0, 1 + num("Saturation") / 100 + max(0, vib) * 0.3 + dehaze * (dehaze > 0 ? 0.2 : 0.35))
         if sat != 1 {
             let cc = CIFilter.colorControls()
             cc.inputImage = img
