@@ -52,15 +52,33 @@ italiano**, con parole semplici e senza gergo.
 | `gestione_file.py` | duplicati, elimina, sposta, rinomina, cartelle, recupero delle rinomine interrotte |
 | `thumbs.py` | miniature (QuickLook/sips), coda con priorità (`Prefetcher`), piena risoluzione, `find_imghelper()` |
 | `sviluppo.py` | regolazioni del pannello Base nei DNG: legge e scrive gli attributi `crs:` di Camera Raw nell'XMP (tag 700), sul posto nello spazio libero o in coda al file aggiornando il puntatore; poi rilegge e verifica |
+
 | `conversione.py` / `esporta.py` / `salva.py` | RAW → DNG e PNG/TIFF/BMP/WebP… → JPEG (`TO_JPEG`, stesso elenco in app.js); esportazione JPEG; «raccolta così com'è» |
 | `exif.py` | lettore EXIF minimale (data, dimensioni, GPS, dati di scatto), video MP4/MOV, nomi di fotocamere e obiettivi |
 | `luoghi.py` | nome del luogo dalle coordinate (dati in `dati/`) |
 | `static/app.js` | tutta l'interfaccia, in sezioni `// ====` |
 | `static/mappa.js` | mappa dei luoghi (canvas, Mercatore, filtro per area) |
 | `mac/Provinia.swift` | finestra, menu nativi, avvio del motore, trascinamento verso il Finder, ⌘C, ⌘Z |
-| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO) |
+| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO), `serve` (sviluppo dei RAW con Core Image) |
 | `strumenti/` | rigenerare i dati della mappa e dei luoghi (`crea_mappa.py`, `crea_luoghi.js`) |
 | `../.github/workflows/provinia-mac.yml` | costruzione dell'app da condividere |
+
+**Sviluppo vero (Core Image).** `fcimg serve` resta aperto (un solo processo, `thumbs.develop_render`,
+richieste JSON una per riga) e tiene in memoria il `CIRAWFilter` dell'ultimo file: muovendo un
+cursore non si rilegge il RAW dal NAS. Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
+ombre con `CIHighlightShadowAdjust`; contrasto, bianchi, neri con una curva (`CIColorCurves` in sRGB);
+texture e chiarezza con `CIUnsharpMask` (raggio piccolo/grande); poi vividezza e saturazione. I
+coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. `POST /api/develop/render`
+{id, values, max} restituisce il JPEG. Nell'interfaccia (`devRender`) una richiesta alla volta e,
+se i valori sono cambiati intanto, subito un'altra con gli ultimi; nel frattempo il filtro SVG `#dvf`
+(`devPreview`) mostra la differenza dall'ultimo render arrivato (`DEV.base`). Su Linux senza fcimg
+resta solo il filtro; per provare il giro: `FOTOCAT_DEVHELPER` = uno script che risponde «ok».
+
+**Salvataggio ritardato.** `devChange` aggiorna subito `DEV.v` e accumula in `DS`; `devFlush` scrive
+dopo 4 s di quiete, cambiando foto, uscendo dallo Sviluppo, prima di ⌘Z, incolla e reimposta, alla
+chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
+(`applicationShouldTerminate` → `fc.devFlush()` con `callAsyncJavaScript`, al massimo 5 s).
+
 
 ## Dati
 
@@ -240,9 +258,8 @@ però il workflow compila).
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
 - raccolte smart; trascinamento verso il Finder anche nel browser;
-- sviluppo dei DNG, fase 2: anteprima vera e miniature con le modifiche (Core Image, `CIRAWFilter`,
-  in fcimg; oggi il modo Sviluppo della vista singola usa un filtro SVG `#dvf` approssimato, calcolato
-  in `devPreview` come differenza dai valori all'apertura); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
+- sviluppo dei DNG, fase 3: miniature con le modifiche (render di `fcimg serve` invece
+  dell'anteprima incorporata, solo per le foto regolate in Provinia); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
   (algoritmi Adobe non pubblici): stessi parametri, resa simile;
 - «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
   per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato

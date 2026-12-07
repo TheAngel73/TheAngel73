@@ -9,6 +9,14 @@
 //       applica l'orientamento della fotocamera e la rotazione (in senso orario),
 //       ridimensiona senza mai ingrandire (--max = bordo lungo) e scrive un JPEG.
 //
+//   fcimg serve
+//       Resta aperto e sviluppa i RAW con Core Image (CIRAWFilter): legge una richiesta
+//       JSON per riga da stdin, {"src", "dst", "max", "rot", "q", "v": {regolazioni}},
+//       scrive un JPEG e risponde "ok" (o "errore: …") su stdout. Il RAW dell'ultima
+//       richiesta resta in memoria: muovendo un cursore non si rilegge il file dal NAS.
+//       Le regolazioni hanno i nomi di Camera Raw (Exposure2012, Contrast2012…) ma gli
+//       algoritmi sono di Apple: la resa somiglia, non è identica.
+//
 //   fcimg info <file>
 //       Stampa in JSON i dati di scatto (fotocamera, obiettivo, focale, tempo,
 //       apertura, ISO) e la posizione GPS (lat, lon), leggendo solo i metadati,
@@ -21,6 +29,8 @@
 import Foundation
 import ImageIO
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -28,6 +38,157 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
+
+// ---- sviluppo dei RAW (fcimg serve) ----
+
+struct DevError: Error { let message: String }
+
+final class Developer {
+    let context = CIContext(options: [.cacheIntermediates: true])
+    var path = ""
+    var raw: CIRAWFilter? = nil
+    var asShot: (Float, Float) = (5000, 0)
+
+    func render(_ req: [String: Any]) throws {
+        guard let src = req["src"] as? String, let dst = req["dst"] as? String else {
+            throw DevError(message: "richiesta incompleta")
+        }
+        let v = req["v"] as? [String: Any] ?? [:]
+        func num(_ k: String) -> Double { (v[k] as? NSNumber)?.doubleValue ?? 0 }
+        let maxEdge = (req["max"] as? NSNumber)?.doubleValue ?? 0
+        let rot = (((req["rot"] as? NSNumber)?.intValue ?? 0) % 360 + 360) % 360
+        let quality = (req["q"] as? NSNumber)?.doubleValue ?? 0.88
+
+        if src != path || raw == nil {
+            raw = nil
+            guard let f = CIRAWFilter(imageURL: URL(fileURLWithPath: src)) else {
+                throw DevError(message: "RAW non leggibile")
+            }
+            raw = f
+            path = src
+            asShot = (f.neutralTemperature, f.neutralTint)
+        }
+        let f = raw!
+
+        // nel RAW: esposizione e bilanciamento del bianco (temperatura e tinta di Camera Raw)
+        f.exposure = Float(num("Exposure2012"))
+        if let t = v["Temperature"] as? NSNumber {
+            f.neutralTemperature = t.floatValue
+            f.neutralTint = Float(num("Tint"))
+        } else {
+            f.neutralTemperature = asShot.0
+            f.neutralTint = asShot.1
+        }
+        let native = f.nativeSize
+        let longest = Double(max(native.width, native.height))
+        f.scaleFactor = maxEdge > 0 && longest > 0 ? Float(min(1, maxEdge / longest)) : 1
+        guard var img = f.outputImage else { throw DevError(message: "sviluppo non riuscito") }
+        let extent = img.extent
+        let size = Double(max(extent.width, extent.height))
+
+        let dehaze = num("Dehaze") / 100
+
+        // luci (in negativo) e ombre: regolazione locale, come in Camera Raw
+        let H = num("Highlights2012") / 100, S = num("Shadows2012") / 100
+        if H < 0 || S != 0 {
+            let hs = CIFilter.highlightShadowAdjust()
+            hs.inputImage = img.clampedToExtent()
+            hs.radius = Float(size * 0.01)
+            hs.shadowAmount = Float(S * 0.7)
+            hs.highlightAmount = Float(H < 0 ? 1 + H * 0.75 : 1)
+            img = (hs.outputImage ?? img).cropped(to: extent)
+        }
+
+        // curva dei toni: contrasto, luci in positivo, bianchi, neri (e un po' di foschia)
+        let C = num("Contrast2012") / 100 + dehaze * 0.3
+        let W = num("Whites2012") / 100, B = num("Blacks2012") / 100 - dehaze * 0.25
+        let Hp = max(0, H)
+        if C != 0 || W != 0 || B != 0 || Hp != 0 {
+            let n = 256
+            var data = [Float32]()
+            data.reserveCapacity(n * 3)
+            var last: Double = 0
+            for i in 0..<n {
+                let x = Double(i) / Double(n - 1)
+                var y = x
+                y += C * 0.11 * sin(2 * Double.pi * (x - 0.5)) * (C > 0 ? 1 : 0.8)
+                y += Hp * 0.14 * exp(-pow((x - 0.8) / 0.18, 2))
+                y += W * 0.16 * pow(x, 3)
+                y += B * 0.16 * pow(1 - x, 3)
+                y = max(last, min(1, max(0, y)))          // sempre crescente
+                last = y
+                let c = Float32(y)
+                data.append(c); data.append(c); data.append(c)
+            }
+            if let curves = CIFilter(name: "CIColorCurves") {
+                curves.setValue(img, forKey: kCIInputImageKey)
+                curves.setValue(data.withUnsafeBufferPointer { Data(buffer: $0) }, forKey: "inputCurvesData")
+                curves.setValue(CIVector(x: 0, y: 1), forKey: "inputCurvesDomain")
+                curves.setValue(CGColorSpace(name: CGColorSpace.sRGB)!, forKey: "inputColorSpace")
+                img = curves.outputImage ?? img
+            }
+        }
+
+        // texture (dettagli fini) e chiarezza (contrasto locale): maschera di contrasto
+        func unsharp(_ amount: Double, radius: Double) {
+            guard amount != 0 else { return }
+            let u = CIFilter.unsharpMask()
+            u.inputImage = img.clampedToExtent()
+            u.radius = Float(radius)
+            u.intensity = Float(amount)
+            img = (u.outputImage ?? img).cropped(to: extent)
+        }
+        unsharp(num("Texture") / 100 * 0.7, radius: max(1, size / 1500))
+        unsharp(num("Clarity2012") / 100 * 0.5 + dehaze * 0.2, radius: size * 0.02)
+
+        // vividezza, saturazione, bianco e nero
+        let vib = num("Vibrance") / 100
+        if vib != 0 {
+            let vf = CIFilter.vibrance()
+            vf.inputImage = img
+            vf.amount = Float(vib)
+            img = vf.outputImage ?? img
+        }
+        let gray = (v["ConvertToGrayscale"] as? Bool) ?? ((v["ConvertToGrayscale"] as? NSNumber)?.boolValue ?? false)
+        let sat = gray ? 0 : max(0, 1 + num("Saturation") / 100 + dehaze * 0.2)
+        if sat != 1 {
+            let cc = CIFilter.colorControls()
+            cc.inputImage = img
+            cc.saturation = Float(sat)
+            img = cc.outputImage ?? img
+        }
+
+        // rotazione decisa nel catalogo (in senso orario)
+        switch rot {
+        case 90: img = img.oriented(.right)
+        case 180: img = img.oriented(.down)
+        case 270: img = img.oriented(.left)
+        default: break
+        }
+        img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let opts = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]
+        try context.writeJPEGRepresentation(of: img, to: URL(fileURLWithPath: dst), colorSpace: space, options: opts)
+    }
+}
+
+if args.count == 2 && args[1] == "serve" {
+    let dev = Developer()
+    while let line = readLine() {
+        var answer = "ok"
+        if let data = line.data(using: .utf8),
+           let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            do { try autoreleasepool { try dev.render(req) } }
+            catch let e as DevError { answer = "errore: " + e.message }
+            catch { answer = "errore: " + error.localizedDescription }
+        } else {
+            answer = "errore: richiesta non valida"
+        }
+        FileHandle.standardOutput.write((answer + "\n").data(using: .utf8)!)
+    }
+    exit(0)
+}
 
 if args.count == 3 && args[1] == "info" {
     let url = URL(fileURLWithPath: args[2])

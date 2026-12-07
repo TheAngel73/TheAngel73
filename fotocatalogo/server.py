@@ -14,6 +14,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -1042,7 +1043,32 @@ def develop_get(pid):
         cat.db.execute("UPDATE photos SET dev=? WHERE id=? AND COALESCE(dev,'-')<>?", (d, pid, d))
         cat.db.commit()
     return {"available": True, "values": {k: s[k] for k in sviluppo.KEYS}, "writable": s["writable"],
-            "edited": bool(d)}
+            "edited": bool(d), "render": bool(thumbs.find_devhelper())}
+
+
+def develop_render(body):
+    """Sviluppo vero (Core Image) di un DNG con le regolazioni indicate, non ancora salvate:
+    per la vista singola in modo Sviluppo. Restituisce i byte del JPEG."""
+    pid = int(body["id"])
+    path = _dev_path(pid)
+    if not path:
+        raise ValueError("Lo sviluppo è disponibile per i DNG")
+    values = {k: v for k, v in (body.get("values") or {}).items() if k in sviluppo.KEYS}
+    folder = os.path.join(THUMB_DIR, "_sviluppo")
+    os.makedirs(folder, exist_ok=True)
+    fd, out = tempfile.mkstemp(suffix=".jpg", dir=folder)
+    os.close(fd)
+    try:
+        err = thumbs.develop_render(path, out, values, int(body.get("max") or 0), cat.rotation(pid))
+        if err:
+            raise ValueError(f"Sviluppo non riuscito: {err}")
+        with open(out, "rb") as f:
+            return f.read()
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
 
 
 def _dev_write(ids, values_for):
@@ -1466,6 +1492,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if cat is None:
                 return self.send_json({"error": "Nessun catalogo aperto", "nocatalog": True}, 409)
+            if parts[:3] == ["api", "develop", "render"]:
+                data = develop_render(body)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(data)
             res = self.post(parts, body)
             self.send_json(res if res is not None else {"ok": True})
         except Exception as e:  # noqa: BLE001

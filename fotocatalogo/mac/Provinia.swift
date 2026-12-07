@@ -238,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var webView: WKWebView!
     var server: Process?
     var quitting = false
+    var flushedForQuit = false
     var titleObserver: NSKeyValueObservation?
     var clipboardProvider: ClipboardImageProvider?
     let splash = Splash()
@@ -315,7 +316,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             alert.addButton(withTitle: "Annulla")
             if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
         }
-        return .terminateNow
+        // regolazioni di sviluppo non ancora scritte nel DNG: si salvano prima di uscire
+        guard server != nil, !flushedForQuit else { return .terminateNow }
+        flushedForQuit = true
+        var replied = false
+        let reply = {
+            if replied { return }
+            replied = true
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        webView.callAsyncJavaScript("if (window.fc && fc.devFlush) await fc.devFlush();",
+                                    arguments: [:], in: nil, in: .page) { _ in reply() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { reply() }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

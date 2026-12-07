@@ -181,8 +181,10 @@ rimozione foschia, vividezza e saturazione.
   Leggi metadati dal file** (e per fargli scrivere le sue modifiche nel file: **⌘S**).
   I pixel del RAW non vengono mai toccati; il resto delle regolazioni di Camera Raw (ritaglio,
   curve, nitidezza…) resta com'è.
-- Si salva quando lasci il cursore. **Doppio clic sul nome** di un cursore: torna a zero
-  (su Temperatura e Tinta: bilanciamento «Come scattato»). **⌘Z** annulla.
+- Si salva nel DNG **4 secondi dopo l'ultima modifica** (o subito cambiando foto, uscendo dallo
+  Sviluppo o chiudendo l'app): così muovendo i cursori non si riscrive di continuo il file sul NAS.
+  **Doppio clic sul nome** di un cursore: torna a zero (su Temperatura e Tinta: bilanciamento
+  «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
@@ -190,9 +192,11 @@ rimozione foschia, vividezza e saturazione.
 - **Modo Sviluppo nella vista singola**: aprendo un DNG a schermo intero, tasto **D** (o il
   pulsante **Sviluppa** in basso) mostra i cursori a destra con la foto grande. **← →** passano
   alle altre foto restando in Sviluppo; **Esc** o **D** escono.
-- L'anteprima mentre muovi i cursori è **approssimata**: mostra la differenza rispetto a come era
-  la foto quando l'hai aperta (luce, contrasto, colore, bianco e nero), non il vero sviluppo di
-  Camera Raw. Le miniature per ora non mostrano le modifiche: arriverà più avanti.
+- Nel modo Sviluppo la foto viene **sviluppata davvero dal RAW** con Core Image di macOS, alle
+  dimensioni dello schermo (a piena risoluzione se ingrandisci al 100%). Mentre trascini un
+  cursore la foto risponde subito con un'anteprima approssimata, poi arriva lo sviluppo vero.
+  Gli algoritmi sono di Apple, non di Adobe: la resa è simile a Camera Raw, non identica.
+- Le miniature per ora non mostrano le modifiche: arriverà più avanti.
 
 ## Duplicati ed eliminazione
 

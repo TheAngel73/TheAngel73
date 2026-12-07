@@ -26,7 +26,9 @@ Priorità: le miniature richieste da chi guarda passano davanti a tutto.
 """
 import collections
 import glob
+import json
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -393,3 +395,52 @@ def get_full(cat, cache_dir, photo_id):
         except OSError:
             pass
     return dst
+
+
+# ---- sviluppo dei RAW con Core Image (fcimg serve) ----
+# Un solo processo fcimg resta aperto e sviluppa una richiesta alla volta: tiene in memoria
+# il RAW dell'ultima foto, così muovendo un cursore non si rilegge il file dal NAS.
+_dev_proc = None
+_dev_lock = threading.Lock()
+
+
+def find_devhelper():
+    """Chi sviluppa i RAW: fcimg sul Mac (FOTOCAT_DEVHELPER per provare altrove)."""
+    p = os.environ.get("FOTOCAT_DEVHELPER")
+    if p and os.path.isfile(p):
+        return os.path.abspath(p)
+    return find_imghelper() if IS_MAC else None
+
+
+def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90):
+    """Sviluppa `src` con le regolazioni `values` in un JPEG `dst`. Restituisce None se
+    è andata bene, altrimenti il motivo."""
+    global _dev_proc
+    helper = find_devhelper()
+    if not helper:
+        return "sviluppo non disponibile"
+    req = json.dumps({"src": src, "dst": dst, "max": int(max_px or 0), "rot": int(rot or 0),
+                      "q": quality, "v": values}) + "\n"
+    with _dev_lock:
+        for _ in range(2):                  # se il processo era morto, lo si riavvia una volta
+            p = _dev_proc
+            if p is None or p.poll() is not None:
+                cmd = [helper, "serve"] if os.access(helper, os.X_OK) else [sys.executable, helper, "serve"]
+                p = _dev_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                 stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            try:
+                p.stdin.write(req)
+                p.stdin.flush()
+                ready, _, _ = select.select([p.stdout], [], [], timeout)
+                line = p.stdout.readline() if ready else None
+            except (OSError, ValueError):
+                line = ""
+            if line is None:                # bloccato: lo si chiude
+                p.kill()
+                _dev_proc = None
+                return "sviluppo troppo lento"
+            if line:
+                line = line.strip()
+                return None if line == "ok" else line.removeprefix("errore: ")
+            _dev_proc = None
+        return "sviluppo non riuscito"
