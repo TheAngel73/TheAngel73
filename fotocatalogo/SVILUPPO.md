@@ -111,6 +111,11 @@ LR è 0,57), luci 9,8 / 6, ombre 10 / 6, bianchi 13 / 6, neri 6,4 / 4. Luci, omb
 non seguono nulla di misurabile dall'istogramma: l'errore è pari alla loro dispersione; contrasto
 e vividezza addirittura meglio fissi (5 e 15, `co_gain`/`vib_gain` a 0). Il confronto visivo si
 fa sviluppando la stessa foto in Provinia con i valori di LR e con i nostri (stesso motore).
+Terzo giro: 29 foto di natura (paesaggi, animali, drone DJI) con l'Auto di LR, pesate 4 volte
+insieme alle 231 del saggio. Di giorno LR alza di più i bianchi e meno le ombre: con le sole foto
+del palco le ombre sbagliavano di 21 e i bianchi di 26; dopo, natura (rms): esposizione 0,26 EV
+(dispersione di LR 1,10), contrasto 1,1, luci 10, ombre 12, bianchi 23, neri 6,4; il palco resta
+com'era. Le foto molto buie (scene quasi nere) vengono schiarite troppo, da LR come da noi.
 `strumenti/taratura_auto.py` sul Mac stampa i due insiemi di valori e un JSON con le misure.
 
 **Bilanciamento automatico.** `fcimg serve` con `{"cmd": "awb"}`: sviluppo a 240 px in RGB lineare,
@@ -119,13 +124,15 @@ a 5 passi di Newton su (mired, tinta) con lo jacobiano stimato sviluppando, finc
 verde−magenta (in log) sono ~0. Risponde `asShot` e `auto` in scala Core Image, che coincide con
 quella di Camera Raw (0019: 3088/−2 contro 3100/−2 di LR): si scrivono così come sono, con
 `crs:WhiteBalance="Auto"`. `sviluppo.auto_wb` (`AUTO_WB`) si avvicina per il 75% partendo da
-«Come scattato» (in mired) e applica i limiti che usa LR: mai sotto 2850 K (il Tungsteno: 96
+«Come scattato» (in mired), resta 20 mired più caldo della media neutra (`warm`: LR fa così, di
+giorno +600-1000 K) e applica i limiti che usa LR: tra 2850 e 7500 K (8 delle 29 foto di natura
+erano a 7500), mai sotto 2850 K (il Tungsteno: 96
 foto su 231 di LR erano lì), tinta tra 0 e +30 (174 a 0, nessuna negativa), passi di 50 K.
 Taratura sulle 231 foto: pesare i pixel quasi neutri (prima idea) andava peggio di «Come
 scattato»; la media semplice dà differenza da LR con mediana 5,8 mired (~±50 K a 3000 K), rms 21,
 tinta rms 2. Varianti provate con `FCIMG_AWB_SIGMA` (quanto contano i pixel colorati; 1000 =
 media semplice) e `FCIMG_AWB_POW` (peso dei pixel chiari; 0 = nessuno). I limiti vengono da un
-saggio sotto luci da palco: su foto di giorno LR potrebbe usarne altri.
+saggio sotto luci da palco e confermati dalle foto di natura (mediana di giorno ~1 mired).
 
 **Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
 passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.

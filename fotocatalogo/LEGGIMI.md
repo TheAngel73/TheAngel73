@@ -193,6 +193,7 @@ rimozione foschia, vividezza e saturazione.
   «Auto» di Lightroom e tarato sulle sue scelte. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
   fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
   Su tante foto è un lavoro in background; ⌘Z annulla tutto insieme. Solo nell'app per Mac.
+  Come in Lightroom, le foto quasi nere vengono schiarite troppo: lì conviene regolare a mano.
 - **Bilanciamento Auto** (voce **Auto** del menu Bilanciamento, o tasto destro › Sviluppo ›
   **Bilanciamento automatico** su tante foto): temperatura e tinta calcolate dalla foto, come in
   Camera Raw, tarato sull'Auto di Lightroom (anche con le luci di scena resta vicino a quello

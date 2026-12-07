@@ -440,22 +440,23 @@ def reset_values():
 # Bilanciamento del bianco, texture, chiarezza e foschia non si toccano.
 # I coefficienti (AUTO) si tarano confrontando con Lightroom: strumenti/taratura_auto.py.
 AUTO = {
-    # tarati sull'Auto di Lightroom (versione di processo 15.4) di 231 foto di un saggio
-    # (strumenti/taratura_auto.py). Contrasto e vividezza di LR non seguono nulla di
-    # misurabile: meglio il loro valore tipico (gain 0) che una formula.
+    # tarati sull'Auto di Lightroom (versione di processo 15.4) di 231 foto di un saggio e 29
+    # di natura (paesaggi, animali, drone), queste pesate 4 volte (strumenti/taratura_auto.py).
+    # Contrasto e vividezza di LR non seguono nulla di misurabile: meglio il loro valore
+    # tipico (gain 0) che una formula.
     "hi_ref": 0.99,          # l'esposizione guarda le parti più illuminate…
-    "hi_target": 1.02,       # …(luminanza lineare a cui portare il 99° percentile)
-    "hi_weight": 0.39,       # …e la luminosità media delle parti non scure
-    "dark_skip": 0.24,       # quota più scura della foto ignorata per la luminosità media
-    "key_target": 0.165,
+    "hi_target": 0.89,       # …(luminanza lineare a cui portare il 99° percentile)
+    "hi_weight": 0.38,       # …e la luminosità media delle parti non scure
+    "dark_skip": 0.08,       # quota più scura della foto ignorata per la luminosità media
+    "key_target": 0.147,
     "exp_min": -3.0, "exp_max": 4.0,
-    "knee": 0.66, "knee_slope": 0.32,   # oltre il ginocchio la correzione è smorzata
+    "knee": 0.34, "knee_slope": 0.35,   # oltre il ginocchio la correzione è smorzata
     "clip_stops": 2.0,       # al massimo tanti stop sopra il bianco per il 99° percentile
     "hi_base": 88, "hi_per_stop": 10.5, "hi_per_ev": 30, "hi_max": 60,
-    "sh_frac": 151, "sh_kick": 13.4, "sh_max": 59, "sh_dark": 0.036,
-    "wh_base": 3.4, "wh_gain": 3.3, "wh_target": 0.8,
-    "bl_base": 11.4, "bl_gain": 204,
-    "co_base": 5, "co_target": 0.8, "co_gain": 0,
+    "sh_frac": 73, "sh_kick": 13.4, "sh_max": 58, "sh_dark": 0.14,
+    "wh_base": 9, "wh_gain": 15, "wh_target": 0.89,
+    "bl_base": 12.4, "bl_gain": 110,
+    "co_base": 5.5, "co_target": 0.8, "co_gain": 0,
     "vib_base": 15, "vib_sat": 0.25, "vib_gain": 0,
 }
 
@@ -539,9 +540,11 @@ def auto_values(stats, current=None):
 # temperatura si percepisce uniforme) e si applicano i limiti che usa Lightroom. Tarato su
 # 231 foto di un saggio con il bilanciamento «Auto» di Lightroom (dicembre 2026): LR non va
 # mai sotto 2850 K (il Tungsteno: 96 foto su 231 lì) né fuori da 0…+30 di tinta, a passi
-# di 50 K. Con forza 0,75 la differenza da LR ha mediana ~5 mired (±50 K a 3000 K), tinta ±2.
-AUTO_WB = {"strength": 0.75, "temp_min": 2850, "temp_max": 7500, "tint_min": 0, "tint_max": 30,
-           "temp_step": 50}
+# di 50 K (anche le 29 foto di natura: 8 al massimo di 7500 K). LR resta un po' più caldo
+# della media neutra («warm», in mired: di giorno +600-1000 K). Differenza da LR: palco mediana
+# ~5 mired (±50 K a 3000 K), natura ~1 mired; tinta ±2 al palco, ±6 in natura.
+AUTO_WB = {"strength": 0.75, "warm": 20, "temp_min": 2850, "temp_max": 7500, "tint_min": 0,
+           "tint_max": 30, "temp_step": 50}
 
 
 def auto_wb(awb):
@@ -550,7 +553,7 @@ def auto_wb(awb):
     t0, n0 = awb["asShot"]
     t1, n1 = awb["auto"]
     m0, m1 = 1e6 / max(t0, 1000), 1e6 / max(t1, 1000)
-    temp = 1e6 / max(20.0, m0 + (m1 - m0) * a["strength"])
+    temp = 1e6 / max(20.0, m0 + (m1 - m0) * a["strength"] - a["warm"])   # LR tiene un po' di calore
     temp = max(a["temp_min"], min(a["temp_max"], temp))
     tint = max(a["tint_min"], min(a["tint_max"], n0 + (n1 - n0) * a["strength"]))
     return {"WhiteBalance": "Auto", "Temperature": int(round(temp / a["temp_step"]) * a["temp_step"]),
