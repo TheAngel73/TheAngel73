@@ -1213,7 +1213,7 @@ def folder_path(fid):
     return os.path.join(r["path"], r["rel_path"]) if r else None
 
 
-def open_photos(ids, how, folder=None):
+def open_photos(ids, how, folder=None, app_path=None):
     if folder:
         path = folder_path(int(folder))
         if not path or not os.path.isdir(path):
@@ -1230,9 +1230,38 @@ def open_photos(ids, how, folder=None):
         subprocess.Popen(["open", "-R", paths[0]])
     elif how == "photoshop":
         subprocess.Popen(["open", "-b", "com.adobe.Photoshop"] + paths)
+    elif how in ("app", "choose"):
+        app = app_path if how == "app" else choose_app()
+        if not app:
+            return {"paths": [], "cancelled": True}
+        if not app.rstrip("/").endswith(".app") or not os.path.isdir(app):
+            raise ValueError("App non trovata")
+        subprocess.Popen(["open", "-a", app] + paths)
     else:
         subprocess.Popen(["open"] + paths)
     return {"paths": paths}
+
+
+def choose_app():
+    """Finestra di macOS per scegliere un'app (Apri con › Altra app…)."""
+    r = subprocess.run(["osascript", "-e", 'tell application "Finder"', "-e", "activate",
+                        "-e", 'set p to POSIX path of (choose application with prompt "Apri con" as alias)',
+                        "-e", "end tell", "-e", "return p"], capture_output=True, text=True)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def open_with_apps(pid):
+    """Le app che possono aprire la foto (per il sottomenu «Apri con»)."""
+    path = cat.photo_path(pid)
+    helper = thumbs.find_imghelper()
+    if not path or not os.path.exists(path) or not helper or sys.platform != "darwin":
+        return {"apps": []}
+    try:
+        r = subprocess.run([helper, "apps", path], capture_output=True, timeout=10)
+        apps = json.loads(r.stdout or b"[]") if r.returncode == 0 else []
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        apps = []
+    return {"apps": [a for a in apps if "Provinia" not in a.get("name", "")][:25]}
 
 
 def pregenerate(scope_q):
@@ -1418,6 +1447,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(list_photos(q))
             if u.path == "/api/facets":
                 return self.send_json(facets(q))
+            if u.path == "/api/openwith":
+                return self.send_json(open_with_apps(int(q["id"])))
             if u.path == "/api/develop":
                 return self.send_json(develop_get(int(q["id"])))
             if parts[:2] == ["api", "stacks"] and len(parts) == 3:
@@ -1744,7 +1775,7 @@ class Handler(BaseHTTPRequestHandler):
             return start_job(f"Sincronizzazione {label}",
                              lambda job: and_gps(cat.scan_root(f["root_id"], job, f["rel_path"]))).as_dict()
         if route == "open":
-            return open_photos(ids_of(body), body.get("how", "default"), body.get("folder"))
+            return open_photos(ids_of(body), body.get("how", "default"), body.get("folder"), body.get("app"))
         if route == "roots/add":
             path = os.path.expanduser(body.get("path", "").strip())
             if not os.path.isdir(path):

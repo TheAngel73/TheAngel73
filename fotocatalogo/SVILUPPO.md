@@ -59,7 +59,7 @@ italiano**, con parole semplici e senza gergo.
 | `static/app.js` | tutta l'interfaccia, in sezioni `// ====` |
 | `static/mappa.js` | mappa dei luoghi (canvas, Mercatore, filtro per area) |
 | `mac/Provinia.swift` | finestra, menu nativi, avvio del motore, trascinamento verso il Finder, ⌘C, ⌘Z |
-| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO), `serve` (sviluppo dei RAW con Core Image) |
+| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO), `serve` (sviluppo dei RAW con Core Image), `apps` (le app per «Apri con», da `NSWorkspace`) |
 | `strumenti/` | rigenerare i dati della mappa e dei luoghi (`crea_mappa.py`, `crea_luoghi.js`) |
 | `../.github/workflows/provinia-mac.yml` | costruzione dell'app da condividere |
 
@@ -84,6 +84,14 @@ anteprime e piena risoluzione si sviluppano con `fcimg serve` leggendo i valori 
 (`thumbs._dev_values`); se non riesce, l'anteprima incorporata come prima. Le altre foto, anche
 regolate in Lightroom, non cambiano (decodificare il RAW dal NAS per ogni miniatura sarebbe lento).
 `develop_set` restituisce le nuove `versions` così la griglia ricarica la miniatura.
+
+**Dove si vede lo sviluppo.** `devTarget()`: la vista singola in modo Sviluppo (`DEV.base`) o, nella
+griglia, la foto in cima al pannello informazioni (`DEV.ibase`, render a ~2× la larghezza del pannello).
+Il filtro `#dvf` sta fuori da `#loupe` (dentro un elemento nascosto WebKit potrebbe ignorarlo).
+
+**Apri / Apri con.** ⌘E e il pulsante «Apri» usano l'app predefinita (`open`); «Apri con» elenca le app
+di `fcimg apps` (`GET /api/openwith?id=`, poi `open -a`), «Altra app…» le fa scegliere con
+`choose application` (osascript). Il comando `photoshop` resta per compatibilità ma non è più nei menu.
 
 **Salvataggio ritardato.** `devChange` aggiorna subito `DEV.v` e accumula in `DS`; `devFlush` scrive
 dopo 4 s di quiete, cambiando foto, uscendo dallo Sviluppo, prima di ⌘Z, incolla e reimposta, alla

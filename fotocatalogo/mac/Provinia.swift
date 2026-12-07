@@ -654,8 +654,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         cmd(edit, "Cerca", "find", "f")
 
         let photo = submenu("Foto")
-        cmd(photo, "Apri in Photoshop", "photoshop", "e")
-        cmd(photo, "Apri con l'app predefinita", "openDefault")
+        cmd(photo, "Apri", "open", "e")
+        cmd(photo, "Apri con…", "openWithOther")
         cmd(photo, "Mostra nel Finder", "finder", "r")
         photo.addItem(.separator())
         cmd(photo, "Vista ingrandita", "loupe")

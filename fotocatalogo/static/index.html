@@ -104,14 +104,15 @@
     <span id="loupe-zoom"></span>
     <span class="hint" id="loupe-hint">clic: adatta/100% · doppio clic: griglia · rotellina: zoom · ← →</span></div>
   <div id="loupe-dev" class="devcard dv-fixed" hidden></div>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="dvf" color-interpolation-filters="sRGB">
-    <feComponentTransfer><feFuncR type="table" tableValues="0 1"/><feFuncG type="table" tableValues="0 1"/><feFuncB type="table" tableValues="0 1"/></feComponentTransfer>
-    <feColorMatrix id="dvf-wb" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/>
-    <feColorMatrix id="dvf-sat" type="saturate" values="1"/></filter></svg>
   <button id="loupe-prev" class="nav" title="Foto precedente (←)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
   <button id="loupe-next" class="nav" title="Foto successiva (→)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button>
 </div>
 
+<!-- anteprima approssimata dello sviluppo (vista singola e pannello) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="dvf" color-interpolation-filters="sRGB">
+    <feComponentTransfer><feFuncR type="table" tableValues="0 1"/><feFuncG type="table" tableValues="0 1"/><feFuncB type="table" tableValues="0 1"/></feComponentTransfer>
+    <feColorMatrix id="dvf-wb" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/>
+    <feColorMatrix id="dvf-sat" type="saturate" values="1"/></filter></svg>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 <div id="toast" hidden></div>
 <div id="catscreen" hidden></div>

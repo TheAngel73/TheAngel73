@@ -19,7 +19,8 @@ catalogazione.
   raccolte (es. un montaggio e le sue foto di partenza), **Annulla e Ripeti** (⌘Z / ⇧⌘Z)
 - **Importazione dal catalogo Lightroom** (`.lrcat`): cartelle, raccolte, set,
   parole chiave, etichette e bandierine, e **esportazione verso Lightroom**
-- **Apri in Photoshop** (⌘E) e **Mostra nel Finder** (⌘R)
+- **Apri** (⌘E, con l'app predefinita del Mac), tasto destro › **Apri con** (le app che aprono quel
+  tipo di file, o **Altra app…**; dal menu Foto › **Apri con…**) e **Mostra nel Finder** (⌘R)
 - Miniature di JPEG, PSD, TIFF, HEIC e RAW (NEF, CR2/CR3, ARW, RAF, DNG…) generate da macOS
 - Pensato per grandi archivi (oltre 170 000 foto): la griglia carica solo ciò che vedi
 
@@ -124,8 +125,8 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Etichette / bandierine | **6 7 8 9** / **P X U** |
 | Vista ingrandita | doppio clic, **Spazio** o **Invio**, poi **← →** |
 | Ritrovare le foto scelte in un'altra cartella o raccolta | seleziona le foto e clicca su un'altra cartella o raccolta: restano selezionate quelle presenti anche lì (es. raccolta «Pippo» → cartella «Vacanza con Pippo») |
-| JPG ritoccato e RAW con lo stesso nome | si vedono come **una foto sola** (il JPG) con le etichette **JPG DNG** in basso; nel pannello «Anche in DNG» apre il RAW, nella vista ingrandita **V** o il pulsante JPG/DNG passa dall'uno all'altro. Etichette, bandierine, raccolte, parole chiave, rotazione, rinomina, spostamento ed eliminazione valgono per tutti e due; Photoshop ed esportazione per quello mostrato. Si disattiva con l'interruttore **Libreria › JPG e RAW insieme** |
-| Pile (solo nelle raccolte) | seleziona il JPG di un montaggio e le foto di partenza, poi tasto destro › **Crea pila** (**⌘G**): nella raccolta resta solo la copertina (il JPG) con il numero di foto. Nel pannello le miniature dei componenti (clic: Photoshop) e **Mostra le foto della pila**; nella vista ingrandita le miniature nella barra in basso. Dal tasto destro: **Usa come copertina**, **Sciogli pila**. Togliendo la copertina dalla raccolta esce tutta la pila. Nelle cartelle e nelle altre raccolte le foto si vedono normalmente |
+| JPG ritoccato e RAW con lo stesso nome | si vedono come **una foto sola** (il JPG) con le etichette **JPG DNG** in basso; nel pannello «Anche in DNG» apre il RAW, nella vista ingrandita **V** o il pulsante JPG/DNG passa dall'uno all'altro. Etichette, bandierine, raccolte, parole chiave, rotazione, rinomina, spostamento ed eliminazione valgono per tutti e due; Apri ed esportazione per quello mostrato. Si disattiva con l'interruttore **Libreria › JPG e RAW insieme** |
+| Pile (solo nelle raccolte) | seleziona il JPG di un montaggio e le foto di partenza, poi tasto destro › **Crea pila** (**⌘G**): nella raccolta resta solo la copertina (il JPG) con il numero di foto. Nel pannello le miniature dei componenti (clic: apri) e **Mostra le foto della pila**; nella vista ingrandita le miniature nella barra in basso. Dal tasto destro: **Usa come copertina**, **Sciogli pila**. Togliendo la copertina dalla raccolta esce tutta la pila. Nelle cartelle e nelle altre raccolte le foto si vedono normalmente |
 | Annullare e ripetere | **⌘Z** annulla l'ultima operazione, e ripetendolo quelle prima (fino a 50); **⇧⌘Z** le rifà. Si torna nella cartella o raccolta in cui era stata fatta, con le foto interessate selezionate. Vale per: etichette, bandierine, rotazioni, parole chiave, foto aggiunte o tolte da una raccolta, raccolte create, modificate o eliminate, pile, **rinomine e spostamenti dei file** (che tornano con il nome e nella cartella di prima). Non si annullano eliminazioni dal disco e conversioni. Una nuova operazione cancella quelle da ripetere; il registro si svuota chiudendo l'app o cambiando catalogo |
 | Filtrare | pulsante **Filtri** in alto: etichetta, bandierina, formato, anno, luogo e **dati di scatto** (fotocamera, obiettivo, focale, apertura, tempo, ISO), ognuno con il numero di foto. I filtri attivi compaiono sotto il titolo con la ✕. La ricerca trova anche fotocamera e obiettivo (es. «tamron», «D610»). I dati di scatto delle foto già in catalogo si leggono in background la prima volta (lavoro «Dati delle foto») |
 | Esportare | pulsante **Esporta**: foto selezionate o tutta la vista in JPEG, raccolta così com'è (originali con le cartelle), nel catalogo Lightroom |
@@ -198,6 +199,8 @@ rimozione foschia, vividezza e saturazione.
   dimensioni dello schermo (a piena risoluzione se ingrandisci al 100%). Mentre trascini un
   cursore la foto risponde subito con un'anteprima approssimata, poi arriva lo sviluppo vero.
   Gli algoritmi sono di Apple, non di Adobe: la resa è simile a Camera Raw, non identica.
+- Anche nella griglia, muovendo i cursori del pannello, la foto in cima al pannello mostra subito
+  le modifiche (approssimate mentre trascini, poi lo sviluppo vero).
 - **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche: vengono sviluppate
   dal RAW (un attimo più lente da preparare la prima volta). Quelle dei DNG regolati solo in
   Lightroom o Camera Raw restano l'anteprima salvata da Adobe nel file, già giusta.

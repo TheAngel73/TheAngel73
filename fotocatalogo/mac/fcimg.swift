@@ -18,6 +18,10 @@
 //       Le regolazioni hanno i nomi di Camera Raw (Exposure2012, Contrast2012…) ma gli
 //       algoritmi sono di Apple: la resa somiglia, non è identica.
 //
+//   fcimg apps <file>
+//       Stampa in JSON le app che possono aprire il file (come «Apri con» del Finder):
+//       [{"name", "path", "default"}], la predefinita per prima.
+//
 //   fcimg info <file>
 //       Stampa in JSON i dati di scatto (fotocamera, obiettivo, focale, tempo,
 //       apertura, ISO) e la posizione GPS (lat, lon), leggendo solo i metadati,
@@ -30,6 +34,7 @@
 import Foundation
 import ImageIO
 import CoreGraphics
+import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
@@ -226,6 +231,30 @@ if args.count == 2 && args[1] == "serve" {
         }
         FileHandle.standardOutput.write((answer + "\n").data(using: .utf8)!)
     }
+    exit(0)
+}
+
+if args.count == 3 && args[1] == "apps" {
+    let url = URL(fileURLWithPath: args[2])
+    let ws = NSWorkspace.shared
+    let def = ws.urlForApplication(toOpen: url)?.standardizedFileURL
+    var seen = Set<String>()
+    var out: [[String: Any]] = []
+    for app in ws.urlsForApplications(toOpen: url) {
+        let path = app.standardizedFileURL.path
+        let info = Bundle(url: app)?.infoDictionary ?? [:]
+        let name = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String)
+            ?? app.deletingPathExtension().lastPathComponent
+        if seen.contains(path) { continue }
+        seen.insert(path)
+        out.append(["name": name, "path": path, "default": app.standardizedFileURL == def])
+    }
+    out.sort { a, b in
+        let da = a["default"] as? Bool ?? false, db = b["default"] as? Bool ?? false
+        if da != db { return da }
+        return (a["name"] as? String ?? "").localizedCaseInsensitiveCompare(b["name"] as? String ?? "") == .orderedAscending
+    }
+    FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
     exit(0)
 }
 

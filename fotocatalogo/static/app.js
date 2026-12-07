@@ -872,6 +872,7 @@ function devEdited(v) {
 }
 function devSet(id, r) {
   if (DEV.baseId !== id) { DEV.base = {...r.values}; DEV.baseId = id; }   // per l'anteprima: com'era all'apertura
+  if (DEV.ibaseId !== id) { DEV.ibase = {...r.values}; DEV.ibaseId = id; } // idem per la foto del pannello
   DEV.id = id; DEV.v = DS.id === id && DS.values ? {...r.values, ...DS.values} : r.values;
   DEV.writable = r.writable; DEV.render = !!r.render; DEV.live = {};
   patchItems([id], {d: r.edited ? 1 : undefined});
@@ -914,9 +915,22 @@ function devPreviewSoon() {
   devPending = true;
   requestAnimationFrame(() => { devPending = false; devPreview(); });
 }
+// dove si vede lo sviluppo: la vista singola in modo Sviluppo, o la foto in cima al pannello
+// informazioni (sviluppo «al volo» nella griglia), ognuna con la sua base
+function devTarget() {
+  if (DEV.mode) return +$("#loupe-dev").dataset.dev === DEV.id && DEV.baseId === DEV.id ? "loupe" : null;
+  return $("#loupe").hidden && DEV.ibaseId === DEV.id && $(`#info .devcard[data-dev="${DEV.id}"]`) && $("#info .prev img") ? "info" : null;
+}
+function devApplyFx() {
+  const im = $("#info .prev img");
+  if (im) im.style.filter = !DEV.mode && DEV.ifx ? "url(#dvf)" : "";
+  loupeFilter();
+}
 function devPreview() {
-  if (!DEV.mode || !DEV.v || !DEV.base || DEV.baseId !== DEV.id || +$("#loupe-dev").dataset.dev !== DEV.id) { DEV.fx = false; return loupeFilter(); }
-  const cur = devCur(), b = DEV.base;
+  const tgt = devTarget();
+  DEV.fx = DEV.ifx = false;
+  if (!tgt || !DEV.v) return devApplyFx();
+  const cur = devCur(), b = tgt === "loupe" ? DEV.base : DEV.ibase;
   const d = k => (cur[k] || 0) - (b[k] || 0);
   const dE = d("Exposure2012"), dC = d("Contrast2012") / 100 + d("Clarity2012") / 400 + d("Dehaze") / 300 + d("Texture") / 800;
   const dH = d("Highlights2012") / 100, dS = d("Shadows2012") / 100, dW = d("Whites2012") / 100, dB = d("Blacks2012") / 100;
@@ -944,8 +958,9 @@ function devPreview() {
   if (cur.ConvertToGrayscale && !b.ConvertToGrayscale) sat = 0;
   if (!cur.ConvertToGrayscale && b.ConvertToGrayscale) sat = 1;      // il colore torna solo col render vero
   $("#dvf-sat").setAttribute("values", Math.max(0, sat).toFixed(4));
-  DEV.fx = !!(dE || dC || dH || dS || dW || dB || mired || tint || sat !== 1);
-  loupeFilter();
+  const fx = !!(dE || dC || dH || dS || dW || dB || mired || tint || sat !== 1);
+  if (tgt === "loupe") DEV.fx = fx; else DEV.ifx = fx;
+  devApplyFx();
 }
 async function devSave(values, ids = [DEV.id], extra = {}) {
   const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
@@ -1007,7 +1022,8 @@ window.addEventListener("pagehide", () => {
 // Alla dimensione dello schermo; a piena risoluzione dopo aver ingrandito al 100%.
 const DR = {busy: null, again: false, url: null, failed: false};
 function devRender() {
-  if (!DEV.mode || !DEV.render || !DEV.v || DEV.id !== L.id) return Promise.resolve();
+  const tgt = devTarget();
+  if (!tgt || !DEV.render || !DEV.v || (tgt === "loupe" && DEV.id !== L.id)) return Promise.resolve();
   if (DR.busy) { DR.again = true; return DR.busy; }
   return (DR.busy = devRenderLoop());
 }
@@ -1015,15 +1031,27 @@ async function devRenderLoop() {
   try {
     do {
       DR.again = false;
-      const id = DEV.id, vals = devCur(), full = L.full === "yes" || L.full === "loading";
-      const max = full ? 0 : Math.min(3200, Math.round(Math.max(stage.clientWidth, stage.clientHeight) * (window.devicePixelRatio || 1)));
+      const tgt = devTarget(); if (!tgt) break;
+      const id = DEV.id, vals = devCur(), dpr = window.devicePixelRatio || 1;
+      const full = tgt === "loupe" && (L.full === "yes" || L.full === "loading");
+      const box = tgt === "loupe" ? stage : $("#info .prev");
+      const max = full ? 0 : Math.max(400, Math.min(3200, Math.round(Math.max(box.clientWidth, box.clientHeight) * dpr)));
       const res = await fetch("/api/develop/render", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({id, values: vals, max})});
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Errore ${res.status}`);
       const url = URL.createObjectURL(await res.blob());
       const im = new Image();
       await new Promise((ok, ko) => { im.onload = ok; im.onerror = () => ko(new Error("immagine non valida")); im.src = url; });
-      if (!DEV.mode || L.id !== id || DEV.id !== id) { URL.revokeObjectURL(url); DR.again = false; break; }
+      if (DEV.id !== id || devTarget() !== tgt || (tgt === "loupe" && L.id !== id)) { URL.revokeObjectURL(url); continue; }
+      if (tgt === "info") {                      // la foto del pannello informazioni
+        const pim = $("#info .prev img"), old = pim.src;
+        pim.onload = () => { if (old.startsWith("blob:")) URL.revokeObjectURL(old); };
+        pim.src = url;
+        DEV.ibase = vals; DEV.ibaseId = id;
+        DR.failed = false;
+        devPreview();
+        continue;
+      }
       const prev = DR.url; DR.url = url;
       L.dev = true;
       if (full) { L.full = "yes"; L.natW = im.naturalWidth; }
@@ -1032,7 +1060,7 @@ async function devRenderLoop() {
       DEV.base = vals; DEV.baseId = id;
       DR.failed = false;
       devPreview();
-    } while (DR.again && DEV.mode);
+    } while (DR.again);
   } catch (e) {
     if (!DR.failed) toast("Sviluppo non riuscito: " + e.message + " (resta l'anteprima approssimata)", true);
     DR.failed = true;
@@ -1148,25 +1176,25 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-dv-paste]")) return devPaste();
 });
 
-// pila: miniature dei componenti (clic: apri in Photoshop) e «Mostra le foto della pila»
+// pila: miniature dei componenti (clic: apri) e «Mostra le foto della pila»
 async function fillStackRow(box) {
   const el = box.querySelector(".stackbar"); if (!el) return;
   const d = await stackInfo(+el.dataset.stack).catch(() => null); if (!d) return;
   el.innerHTML = `<div class="sb-head">${ICON.stack}<span>Pila di ${d.photos.length} foto</span>
       <button class="link" data-stack-open="${d.id}">Mostra le foto della pila</button></div>
-    <div class="sb-thumbs">${d.photos.map(p => `<button data-ps="${p.id}" class="${p.id === d.cover ? "cover" : ""}" title="${esc(p.n)}${p.id === d.cover ? " (copertina)" : ""} — clic: apri in Photoshop"><img src="${thumbURL(p.id)}" alt="" onerror="this.remove()"></button>`).join("")}</div>`;
+    <div class="sb-thumbs">${d.photos.map(p => `<button data-ps="${p.id}" class="${p.id === d.cover ? "cover" : ""}" title="${esc(p.n)}${p.id === d.cover ? " (copertina)" : ""} — clic: apri"><img src="${thumbURL(p.id)}" alt="" onerror="this.remove()"></button>`).join("")}</div>`;
 }
 // gemello RAW di un JPG: si apre a parte (le altre operazioni valgono per tutti e due)
 function pairRow(id) {
   const p = PAIR.get(id); if (!p) return "";
   const x = esc(p.x.toUpperCase());
   return `<div class="pairbar"><span class="ext alt">${x}</span><span>Anche in ${x}</span>
-    <button data-open-pair="photoshop" title="Apri il ${x} in Photoshop">Apri ${x}</button><button class="ico" data-open-pair="finder" title="Mostra il ${x} nel Finder">${ICON.finder}</button></div>`;
+    <button data-open-pair="default" title="Apri il ${x}">Apri ${x}</button><button class="ico" data-open-pair="finder" title="Mostra il ${x} nel Finder">${ICON.finder}</button></div>`;
 }
-// pulsanti del pannello: Photoshop è l'azione principale, rotazioni come icone
+// pulsanti del pannello: Apri (con l'app predefinita del Mac) è l'azione principale, rotazioni come icone
 function actionRows(one) {
-  const ps = `Apri in Photoshop${!one && S.sel.size > 50 ? " (prime 50)" : ""}`;
-  return `<div class="row acts-main"><button class="primary" data-open="photoshop" title="⌘E">${ps}</button>
+  const ps = `Apri${!one && S.sel.size > 50 ? " (prime 50)" : ""}`;
+  return `<div class="row acts-main"><button class="primary" data-open="default" title="⌘E · altre app: tasto destro › Apri con">${ps}</button>
       <span class="rot"><button class="ico" data-rot="-90" title="Ruota a sinistra (⌘←)">${ICON.rotl}</button><button class="ico" data-rot="90" title="Ruota a destra (⌘→)">${ICON.rotr}</button></span></div>
     <div class="row acts-sec">${one ? `<button data-open="finder" title="⌘R">${ICON.finder}Mostra nel Finder</button>` : ""}<button data-act="export" title="⇧⌘E">${ICON.export}Esporta JPEG…</button></div>`;
 }
@@ -1277,7 +1305,7 @@ function showMulti(box) {
 
 $("#info").addEventListener("click", async e => {
   const so = e.target.closest("[data-stack-open],[data-ps]");
-  if (so) { e.preventDefault(); return so.dataset.stackOpen ? enterStack(+so.dataset.stackOpen) : safe(() => api("/api/open", {ids: [+so.dataset.ps], how: "photoshop"})); }
+  if (so) { e.preventDefault(); return so.dataset.stackOpen ? enterStack(+so.dataset.stackOpen) : safe(() => api("/api/open", {ids: [+so.dataset.ps], how: "default"})); }
   const t = e.target.closest("[data-open-pair],[data-rate],[data-flag],[data-label],[data-open],[data-act],[data-uncoll],[data-unkw],[data-goto],[data-rot]");
   if (!t) return;
   e.preventDefault();
@@ -1653,7 +1681,7 @@ document.addEventListener("keydown", async e => {
   if (loupe && !mod && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); return loupeStep(e.key === "ArrowRight" ? 1 : -1); }
   const shortcut = mod && (e.shiftKey && e.key.toLowerCase() === "e" ? "exportSel" :
     e.shiftKey && e.key.toLowerCase() === "c" ? "devCopy" : e.shiftKey && e.key.toLowerCase() === "v" ? "devPaste" :
-    {a: "selectAll", e: "photoshop", r: "finder", k: "keywords", d: "selectNone", backspace: "deleteFiles", g: "stack",
+    {a: "selectAll", e: "open", r: "finder", k: "keywords", d: "selectNone", backspace: "deleteFiles", g: "stack",
      z: e.shiftKey ? "redo" : "undo",
      "[": "rotateLeft", "]": "rotateRight", arrowleft: "rotateLeft", arrowright: "rotateRight"}[e.key.toLowerCase()]);
   // nell'app per Mac queste scorciatoie arrivano dalla barra dei menu
@@ -1792,7 +1820,7 @@ function helpDialog() {
     ["Raccolte e parole chiave", [
       ["C · B", "Aggiungi a raccolta…"], ["⌫", "Togli dalla raccolta corrente"], ["⌘K", "Aggiungi parole chiave"]]],
     ["Aprire e modificare", [
-      ["⌘E", "Apri in Photoshop"], ["⌘R", "Mostra nel Finder"], ["⌘C", "Copia le foto (da incollare nel Finder o in un'altra app)"],
+      ["⌘E", "Apri (con l'app predefinita; altre: tasto destro › Apri con)"], ["⌘R", "Mostra nel Finder"], ["⌘C", "Copia le foto (da incollare nel Finder o in un'altra app)"],
       ["⌘← · ⌘→", "Ruota a sinistra · a destra"], ["F2", "Rinomina"], ["⇧⌘E", "Esporta in JPEG…"],
       ["⌘⌫", "Elimina il file dal disco…"], ["⌥⌘M", "Mappa dei luoghi"], ["⌘Z · ⇧⌘Z", "Annulla · Ripeti"]]],
     ["Vista ingrandita", [
@@ -1910,6 +1938,7 @@ const COMMANDS = {
   },
   selectNone: () => { S.sel.clear(); selChanged(); },
   find: () => $("#search").focus(),
+  open: openWith("default"), openWithOther: openWith("choose"),
   photoshop: openWith("photoshop"), finder: openWith("finder"), openDefault: openWith("default"),
   loupe: needSel(() => { if (S.cursor >= 0) openLoupe(S.cursor); }),
   addToColl: needSel(() => pickCollection(selIds())),
@@ -2101,13 +2130,17 @@ async function photoMenu() {
   const n = S.sel.size, one = n === 1;
   let d = null;
   if (one) d = (S.detail && S.sel.has(S.detail.id)) ? S.detail : await api(`/api/photo/${selIds()[0]}`).catch(() => null);
+  // «Apri con»: le app che macOS conosce per questo tipo di file (dalla prima foto)
+  const apps = n ? ((await api(`/api/openwith?id=${shownIds()[0] || selIds()[0]}`).catch(() => null)) || {}).apps || [] : [];
+  const openApp = path => safe(() => api("/api/open", {ids: shownIds(), how: "app", app: path}));
   const [k, v] = S.scope.split(":");
   const cur = k === "collection" && S.tree.collections.find(c => c.id == v && !c.set);
   const recent = store.get("recentColl", []).map(id => S.tree.collections.find(c => c.id === id)).filter(c => c && !c.set);
   const what = one ? "la foto" : `${n.toLocaleString("it-IT")} foto`;
   return [
-    {label: one ? "Apri in Photoshop" : `Apri ${Math.min(n, 50)} foto in Photoshop`, key: "⌘E", run: COMMANDS.photoshop},
-    {label: "Apri con l'app predefinita", run: COMMANDS.openDefault},
+    {label: one ? "Apri" : `Apri ${Math.min(n, 50)} foto`, key: "⌘E", run: COMMANDS.open},
+    {label: "Apri con", sub: [...apps.map(a => ({label: a.name + (a.default ? " (predefinita)" : ""), run: () => openApp(a.path)})),
+      "-", {label: "Altra app…", run: COMMANDS.openWithOther}]},
     {label: "Mostra nel Finder", key: "⌘R", run: COMMANDS.finder},
     one && $("#loupe").hidden && {label: "Vista ingrandita", key: "Spazio", run: COMMANDS.loupe},
     "-",
