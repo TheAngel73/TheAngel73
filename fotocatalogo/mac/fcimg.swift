@@ -19,11 +19,13 @@
 //       algoritmi sono di Apple: la resa somiglia, non è identica.
 //
 //       Con {"cmd": "stats", "src"} risponde "ok {json}" con l'istogramma di uno sviluppo
-//       neutro (per lo sviluppo automatico); con "meta": true il JPEG porta i dati EXIF/GPS/IPTC
+//       neutro (per lo sviluppo automatico); con {"cmd": "awb", "src"} il bilanciamento del bianco
+//       automatico ("asShot" e "auto": temperatura e tinta in scala Core Image); con "meta": true il JPEG porta i dati EXIF/GPS/IPTC
 //       dell'originale ("nogps" li toglie), con "width"/"height" ha larghezza o altezza fissa.
 //
 //   fcimg stats <file>…
-//       Le stesse misure in JSON, per tarare lo sviluppo automatico (strumenti/taratura_auto.py).
+//       Le stesse misure in JSON (con "awb" il bilanciamento automatico), per tarare lo
+//       sviluppo automatico (strumenti/taratura_auto.py).
 //
 //   fcimg apps <file>
 //       Stampa in JSON le app che possono aprire il file (come «Apri con» del Finder):
@@ -110,6 +112,63 @@ final class Developer {
             i += 4
         }
         return ["hist": hist, "sat": sat / Double(w * h), "w": w, "h": h]
+    }
+
+    // Bilanciamento del bianco automatico: colore medio (RGB lineare) di uno sviluppo piccolo,
+    // pesando di più i pixel quasi neutri e saltando quelli bruciati o troppo scuri
+    func awbMeasure(_ f: CIRAWFilter, _ temp: Float, _ tint: Float) throws -> (Double, Double, Double) {
+        f.neutralTemperature = temp
+        f.neutralTint = tint
+        guard let img = f.outputImage else { throw DevError(message: "sviluppo non riuscito") }
+        let w = Int(img.extent.width), h = Int(img.extent.height)
+        guard w > 0, h > 0 else { throw DevError(message: "immagine vuota") }
+        var buf = [Float](repeating: 0, count: w * h * 4)
+        context.render(img, toBitmap: &buf, rowBytes: w * 16, bounds: img.extent, format: .RGBAf,
+                       colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+        var sr = 0.0, sg = 0.0, sb = 0.0, sw = 0.0
+        var i = 0
+        while i < buf.count {
+            let r = Double(buf[i]), g = Double(buf[i + 1]), b = Double(buf[i + 2])
+            i += 4
+            let mx = max(r, g, b), mn = min(r, g, b)
+            if mx > 0.92 || mx < 0.004 { continue }
+            let chroma = (mx - mn) / mx
+            let wgt = exp(-pow(chroma / 0.35, 2)) * sqrt(mx)
+            sr += r * wgt; sg += g * wgt; sb += b * wgt; sw += wgt
+        }
+        guard sw > 0 else { throw DevError(message: "foto troppo scura o bruciata") }
+        return (sr / sw, sg / sw, sb / sw)
+    }
+
+    // Temperatura e tinta (scala di Core Image) che rendono neutri i pixel quasi neutri:
+    // qualche passo di Newton su (mired, tinta) con lo jacobiano stimato sviluppando
+    func awb(_ src: String) throws -> [String: Any] {
+        let f = try load(src)
+        f.exposure = 0
+        let native = f.nativeSize
+        let longest = Double(max(native.width, native.height))
+        f.scaleFactor = longest > 0 ? Float(min(1, 240 / longest)) : 1
+        func err(_ m: Double, _ t: Double) throws -> (Double, Double) {
+            let (r, g, b) = try awbMeasure(f, Float(1e6 / m), Float(t))
+            let lr = log(max(r, 1e-6)), lg = log(max(g, 1e-6)), lb = log(max(b, 1e-6))
+            return (lb - lr, lg - (lr + lb) / 2)        // blu-ambra, verde-magenta
+        }
+        var m = 1e6 / Double(max(asShot.0, 1000)), t = Double(asShot.1)
+        for _ in 0..<5 {
+            let e = try err(m, t)
+            if abs(e.0) < 0.01 && abs(e.1) < 0.01 { break }
+            let em = try err(m + 10, t), et = try err(m, t + 5)
+            let a = (em.0 - e.0) / 10, c = (em.1 - e.1) / 10     // derivate rispetto ai mired
+            let b = (et.0 - e.0) / 5, d = (et.1 - e.1) / 5        // e alla tinta
+            let det = a * d - b * c
+            if abs(det) < 1e-9 { break }
+            var dm = -(d * e.0 - b * e.1) / det, dt = -(-c * e.0 + a * e.1) / det
+            dm = max(-120, min(120, dm)); dt = max(-40, min(40, dt))
+            m = max(20, min(500, m + dm)); t = max(-150, min(150, t + dt))
+        }
+        f.neutralTemperature = asShot.0
+        f.neutralTint = asShot.1
+        return ["asShot": [Double(asShot.0), Double(asShot.1)], "auto": [1e6 / m, t]]
     }
 
     func render(_ req: [String: Any]) throws {
@@ -300,7 +359,11 @@ if args.count >= 3 && args[1] == "stats" {           // per la taratura dello sv
     let dev = Developer()
     var all: [String: Any] = [:]
     for p in args.dropFirst(2) {
-        do { all[p] = try dev.stats(p) } catch { all[p] = ["errore": "\(error)"] }
+        do {
+            var st = try dev.stats(p)
+            st["awb"] = try dev.awb(p)
+            all[p] = st
+        } catch { all[p] = ["errore": "\(error)"] }
     }
     FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: all))
     exit(0)
@@ -316,6 +379,9 @@ if args.count == 2 && args[1] == "serve" {
                 try autoreleasepool {
                     if (req["cmd"] as? String) == "stats", let src = req["src"] as? String {
                         let st = try dev.stats(src)
+                        answer = "ok " + String(data: try JSONSerialization.data(withJSONObject: st), encoding: .utf8)!
+                    } else if (req["cmd"] as? String) == "awb", let src = req["src"] as? String {
+                        let st = try dev.awb(src)
                         answer = "ok " + String(data: try JSONSerialization.data(withJSONObject: st), encoding: .utf8)!
                     } else {
                         try dev.render(req)
