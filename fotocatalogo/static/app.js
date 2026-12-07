@@ -817,8 +817,8 @@ const DEV_ROWS = [
   ["Vibrance", "Vividezza"], ["Saturation", "Saturazione"]];
 const DEV_WB = [["As Shot", "Come scattato"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
   ["Tungsten", "Tungsteno"], ["Fluorescent", "Fluorescente"], ["Flash", "Flash"], ["Custom", "Personale"]];
-const DEV = {id: null, v: null, open: true};
-try { DEV.open = localStorage.getItem("devOpen") !== "0"; } catch (e) { /* senza memoria del browser */ }
+const DEV = {id: null, v: null, open: false};
+try { DEV.open = localStorage.getItem("devAperto") === "1"; } catch (e) { /* senza memoria del browser */ }   // chiusa di default
 let DEVCLIP = null;                       // impostazioni copiate (⇧⌘C)
 const TMIN = 2000, TMAX = 50000;          // temperatura su scala logaritmica, come in Camera Raw
 const devRange = k => k === "Temperature" ? [0, 1000, 1] : k === "Tint" ? [-150, 150, 1] : k === "Exposure2012" ? [-5, 5, 0.05] : [-100, 100, 1];
@@ -901,6 +901,12 @@ async function devLoupeLoad(id, keep = false) {
 // di toni (esposizione, contrasto, luci, ombre, bianchi, neri), bilanciamento e saturazione.
 // Mostra la differenza rispetto ai valori di quando la foto è stata aperta (l'immagine a schermo
 // è l'anteprima del DNG, già sviluppata con quei valori).
+// durante il trascinamento: al massimo un aggiornamento del filtro per fotogramma
+let devPending = null;
+function devPreviewSoon(live) {
+  const first = !devPending; devPending = {...(devPending || {}), ...live};
+  if (first) requestAnimationFrame(() => { const l = devPending; devPending = null; devPreview(l); });
+}
 function devPreview(live = {}) {
   if (!DEV.mode || !DEV.v || !DEV.base || DEV.baseId !== DEV.id || +$("#loupe-dev").dataset.dev !== DEV.id) { DEV.fx = false; return loupeFilter(); }
   const cur = {...DEV.v, ...live}, b = DEV.base;
@@ -968,7 +974,7 @@ document.addEventListener("input", e => {
   const row = inp.closest(".dv-row"), k = row.dataset.k;
   row.querySelector("output").textContent = devFmt(k, devFromSlider(k, inp.value));
   row.classList.remove("unset");
-  devPreview({[k]: devFromSlider(k, inp.value)});
+  devPreviewSoon({[k]: devFromSlider(k, inp.value)});
 });
 document.addEventListener("change", e => {
   const inp = e.target.closest(".devcard input[type=range]");
@@ -986,7 +992,7 @@ document.addEventListener("dblclick", e => {
 document.addEventListener("click", e => {
   const card = e.target.closest(".devcard"); if (!card) return;
   if (e.target.closest("[data-dv-toggle]")) {
-    DEV.open = !DEV.open; try { localStorage.setItem("devOpen", DEV.open ? "1" : "0"); } catch (err) { /* niente */ }
+    DEV.open = !DEV.open; try { localStorage.setItem("devAperto", DEV.open ? "1" : "0"); } catch (err) { /* niente */ }
     return renderDev(card);
   }
   const g = e.target.closest("[data-dv-gray]");
