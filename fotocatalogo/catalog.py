@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS photos(
   missing INTEGER DEFAULT 0, added_at TEXT, rotation INTEGER DEFAULT 0,
   gps_lat REAL, gps_lon REAL, gps_read INTEGER DEFAULT 0, place TEXT,
   cam TEXT, lens TEXT, focal REAL, focal35 REAL, fnum REAL, expo REAL, iso INTEGER,
-  shot_read INTEGER DEFAULT 0,
+  shot_read INTEGER DEFAULT 0, dev TEXT, devp INTEGER DEFAULT 0,
   UNIQUE(folder_id, filename));
 CREATE INDEX IF NOT EXISTS ix_photos_capture ON photos(capture_time);
 CREATE INDEX IF NOT EXISTS ix_photos_folder ON photos(folder_id);
@@ -79,7 +79,9 @@ CREATE TABLE IF NOT EXISTS dir_state(
 ADDED_COLUMNS = [("rotation", "INTEGER DEFAULT 0"), ("gps_lat", "REAL"), ("gps_lon", "REAL"),
                  ("gps_read", "INTEGER DEFAULT 0"), ("place", "TEXT"), ("cam", "TEXT"), ("lens", "TEXT"),
                  ("focal", "REAL"), ("focal35", "REAL"), ("fnum", "REAL"), ("expo", "REAL"),
-                 ("iso", "INTEGER"), ("shot_read", "INTEGER DEFAULT 0")]
+                 ("iso", "INTEGER"), ("shot_read", "INTEGER DEFAULT 0"),
+                 ("dev", "TEXT"),   # regolazioni dei DNG (sviluppo.py): NULL = da leggere, '' = nessuna
+                 ("devp", "INTEGER DEFAULT 0")]   # 1 = regolato da Provinia: miniature sviluppate con Core Image
 
 
 # Nomi assegnati dalle fotocamere/telefoni (da rinominare): _DSC0001, DSC_0001, IMG_1234,
@@ -301,8 +303,8 @@ class Catalog:
             for size, mtime, pid, cap, full, ext in updates:
                 if not cap:
                     cap = read_meta(full, ext).get("capture")
-                # file cambiato (es. salvato di nuovo da Photoshop): i dati di scatto si rileggono
-                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?, shot_read=0 WHERE id=?",
+                # file cambiato (es. salvato di nuovo da Photoshop): dati di scatto e regolazioni si rileggono
+                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?, shot_read=0, dev=NULL WHERE id=?",
                            (size, mtime, cap, pid))
             missing = [r["id"] for k, r in known.items() if k not in seen]
             found_again = [r["id"] for k, r in known.items() if k in seen]

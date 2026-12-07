@@ -189,7 +189,7 @@ function render() {
     const it = itemAt(i);
     if (!it) loadPage(Math.floor(i / PAGE));
     let el = cells.get(i);
-    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}` : "?";
+    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}` : "?";
     if (!el || el._key !== key) {
       if (el) el.remove();
       el = makeCell(it, i); el._key = key;
@@ -282,6 +282,7 @@ function makeCell(it, i) {
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : ""}</div>
+    ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
   const img = el.querySelector("img");
@@ -421,6 +422,7 @@ const ICON = {
   x: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),
   check: svg('<path d="M3.5 8.4l3 3 6-6.4"/>'),
   none: svg('<circle cx="8" cy="8" r="5"/><path d="M4.5 11.5l7-7"/>'),
+  dev: svg('<path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.4" fill="currentColor"/><circle cx="10.5" cy="8" r="1.4" fill="currentColor"/><circle cx="7.5" cy="11.5" r="1.4" fill="currentColor"/>', "dev"),
   chevd: svg('<path d="M4.5 6.5l3.5 3.5 3.5-3.5"/>', "chevd"),
   copy: svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.3"/><path d="M10.5 3.5v-.2a1 1 0 0 0-1-1H3.3a1 1 0 0 0-1 1v6.2a1 1 0 0 0 1 1h.2"/>'),
   finder: svg('<rect x="2.3" y="2.8" width="11.4" height="10.4" rx="1.6"/><path d="M8 2.8c-1.2 2.4-1.4 5.3-.6 8.4"/><path d="M5.2 6.2v1M10.8 6.2v1M5 10c1.8 1.2 4.2 1.2 6 0"/>'),
@@ -736,11 +738,13 @@ async function removeFromCurrentCollection() {
   const [k, v] = S.scope.split(":");
   const c = k === "collection" && S.tree.collections.find(c => c.id == v);
   if (!c || c.set || !S.sel.size) return;
-  const stacks = [...S.sel].filter(id => STACK.has(id)).length;
-  const f = await dialog("Togli dalla raccolta", `<p>Togliere ${S.sel.size} foto dalla raccolta «${esc(c.name)}»?</p>
-    ${stacks ? `<p>${stacks === 1 ? "La pila selezionata esce" : `Le ${stacks} pile selezionate escono`} dalla raccolta con tutte le sue foto.</p>` : ""}<p>I file non vengono toccati.</p>`, "Togli");
-  if (!f) return;
-  await safe(async () => { await api(`/api/collections/${c.id}/remove`, {ids: await withStacks(selIds())}); await loadTree(); reload(true); S.sel.clear(); selChanged(); });
+  // senza conferma: i file non vengono toccati e ⌘Z rimette le foto nella raccolta
+  const n = S.sel.size;
+  await safe(async () => {
+    await api(`/api/collections/${c.id}/remove`, {ids: await withStacks(selIds())});
+    await loadTree(); reload(true); S.sel.clear(); selChanged();
+    toast(`${n === 1 ? "Foto tolta" : `${n.toLocaleString("it-IT")} foto tolte`} da «${c.name}» (⌘Z per annullare)`);
+  });
 }
 
 // ================================================================ pannello info
@@ -773,6 +777,7 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     ${rateBars(d.rating, d.label, d.flag)}
     ${actionRows(true)}
     ${shotCard(d.shot)}
+    ${(d.ext || "").toLowerCase() === "dng" && !d.missing ? `<div class="devcard" data-dev="${id}"></div>` : ""}
     <h4>Raccolte${d.collections.length ? ` <span class="n">${d.collections.length}</span>` : ""}</h4>
     <div class="chips">${d.collections.map(c => `<span class="chip" data-goto="collection:${c.id}" title="${esc(collPath(S.tree.collections.find(x => x.id === c.id) || c))}">${esc(c.name)}<button class="x" data-uncoll="${c.id}" title="Togli da questa raccolta">×</button></span>`).join("")}<button class="chip add" data-act="add-coll" title="Aggiungi a una raccolta (C)">＋${d.collections.length ? "" : " Aggiungi a raccolta"}</button></div>
     <h4>Parole chiave${d.keywords.length ? ` <span class="n">${d.keywords.length}</span>` : ""}</h4>
@@ -799,27 +804,399 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     <div class="ifoot">In catalogo dal ${fmtDate(d.added_at)}</div>`;
   drawHisto(box.querySelector(".histo"), id);
   fillStackRow(box);
+  fillDev(box);
 }
 
-// pila: miniature dei componenti (clic: apri in Photoshop) e «Mostra le foto della pila»
+// ================================================================ sviluppo dei DNG
+// Pannello «Sviluppo» (solo DNG): i cursori del pannello Base di Camera Raw. I valori si
+// salvano nel DNG con gli stessi nomi di Camera Raw (sviluppo.py): Photoshop e Lightroom
+// li ritrovano. Si salva al rilascio del cursore; doppio clic sul nome: torna a zero.
+const DEV_ROWS = [
+  ["Temperature", "Temperatura"], ["Tint", "Tinta"], "-",
+  ["Exposure2012", "Esposizione"], ["Contrast2012", "Contrasto"], "-",
+  ["Highlights2012", "Luci"], ["Shadows2012", "Ombre"], ["Whites2012", "Bianchi"], ["Blacks2012", "Neri"], "-",
+  ["Texture", "Texture"], ["Clarity2012", "Chiarezza"], ["Dehaze", "Rimozione foschia"], "-",
+  ["Vibrance", "Vividezza"], ["Saturation", "Saturazione"]];
+const DEV_WB = [["As Shot", "Come scattato"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
+  ["Tungsten", "Tungsteno"], ["Fluorescent", "Fluorescente"], ["Flash", "Flash"], ["Custom", "Personale"]];
+const DEV = {id: null, v: null, open: false};
+try { DEV.open = localStorage.getItem("devAperto") === "1"; } catch (e) { /* senza memoria del browser */ }   // chiusa di default
+let DEVCLIP = null;                       // impostazioni copiate (⇧⌘C)
+const TMIN = 2000, TMAX = 50000;          // temperatura su scala logaritmica, come in Camera Raw
+const devRange = k => k === "Temperature" ? [0, 1000, 1] : k === "Tint" ? [-150, 150, 1] : k === "Exposure2012" ? [-5, 5, 0.05] : [-100, 100, 1];
+const devToSlider = (k, v) => k === "Temperature" ? Math.round(Math.log(v / TMIN) / Math.log(TMAX / TMIN) * 1000) : v;
+const devFromSlider = (k, s) => k === "Temperature" ? Math.round(TMIN * Math.pow(TMAX / TMIN, s / 1000) / 10) * 10 : +s;
+function devFmt(k, v) {
+  if (v == null) return "—";
+  if (k === "Temperature") return String(Math.round(v));
+  if (k === "Exposure2012") return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2).replace(".", ",");
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v));
+}
+function devInSelection() {
+  if (S.detail && S.sel.size === 1 && S.sel.has(S.detail.id)) return (S.detail.ext || "").toLowerCase() === "dng";
+  for (const pg of S.pages.values()) for (const it of pg) if (S.sel.has(it.id) && (it.x || "").toLowerCase() === "dng") return true;
+  return false;
+}
+async function fillDev(box) {
+  const el = box.querySelector(".devcard"); if (!el) return;
+  const id = +el.dataset.dev;
+  if (DS.id && DS.id !== id) devFlush();
+  const r = await api(`/api/develop?id=${id}`).catch(e => ({error: e.message}));
+  if (!el.isConnected) return;
+  if (!r.available) { el.remove(); return; }
+  devSet(id, r);
+  renderDev(el);
+  devPreview();
+}
+function renderDev(el) {
+  const v = DEV.v, edited = devEdited(v);
+  const slider = ([k, name]) => {
+    const [min, max, step] = devRange(k);
+    const val = v[k] != null ? v[k] : k === "Temperature" ? 5500 : 0;
+    const zero = k !== "Temperature" && k !== "Tint" ? (0 - min) / (max - min) * 100 : null;
+    return `<div class="dv-row${v[k] == null ? " unset" : ""}" data-k="${k}">
+      <label title="Doppio clic: torna a zero">${name}</label><output${DEV.writable ? ` tabindex="-1" title="Clic: scrivi il valore"` : ""}>${devFmt(k, v[k])}</output>
+      <input type="range" class="dv-${k}" min="${min}" max="${max}" step="${step}" value="${devToSlider(k, val)}"${DEV.writable ? "" : " disabled"}${zero != null ? ` style="--z:${zero}%"` : ""}></div>`;
+  };
+  const fixed = el.classList.contains("dv-fixed"), open = fixed || DEV.open;
+  el.innerHTML = `<button class="dv-head" ${fixed ? "disabled" : "data-dv-toggle"}>${ICON.dev}<span>Sviluppo</span>${edited ? `<i class="dv-dot" title="Regolazioni salvate nel DNG"></i>` : ""}${ICON.chevd}</button>
+    ${open ? `<div class="dv-body">
+      <div class="dv-seg"><button class="${v.ConvertToGrayscale ? "" : "on"}" data-dv-gray="0">Colore</button><button class="${v.ConvertToGrayscale ? "on" : ""}" data-dv-gray="1">Bianco e nero</button></div>
+      <div class="dv-wb"><span>Bilanciamento</span><select data-dv-wb>${DEV_WB.map(([k, t]) => `<option value="${k}"${v.WhiteBalance === k ? " selected" : ""}>${t}</option>`).join("")}${DEV_WB.some(([k]) => k === v.WhiteBalance) ? "" : `<option selected>${esc(v.WhiteBalance)}</option>`}</select></div>
+      ${DEV_ROWS.map(r => r === "-" ? `<div class="dv-sep"></div>` : slider(r)).join("")}
+      <div class="dv-foot"><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
+      <div class="dv-note">${DEV.writable ? fixed ? (DEV.render ? "Salvate nel DNG pochi secondi dopo l'ultima modifica. Lo sviluppo è di macOS (Core Image): simile a Camera Raw, non identico." : "Salvate nel DNG pochi secondi dopo l'ultima modifica. L'anteprima è approssimata: lo sviluppo vero c'è solo nell'app per Mac.") : "Salvate nel DNG pochi secondi dopo l'ultima modifica: le ritrovi in Camera Raw e Lightroom. Per vederle in grande: doppio clic sulla foto, poi D." : "Questo DNG non ha la sezione XMP: riconvertilo con Adobe DNG Converter per poterlo regolare."}</div>
+    </div>` : ""}`;
+}
+function devEdited(v) {
+  return !!v && (v.ConvertToGrayscale || (v.WhiteBalance && v.WhiteBalance !== "As Shot") ||
+    DEV_ROWS.some(r => r !== "-" && r[0] !== "Temperature" && r[0] !== "Tint" && v[r[0]]));
+}
+function devSet(id, r) {
+  if (DEV.baseId !== id) { DEV.base = {...r.values}; DEV.baseId = id; }   // per l'anteprima: com'era all'apertura
+  if (DEV.ibaseId !== id) { DEV.ibase = {...r.values}; DEV.ibaseId = id; } // idem per la foto del pannello
+  DEV.id = id; DEV.v = DS.id === id && DS.values ? {...r.values, ...DS.values} : r.values;
+  DEV.writable = r.writable; DEV.render = !!r.render; DEV.live = {};
+  patchItems([id], {d: r.edited ? 1 : undefined});
+}
+// Modo Sviluppo nella vista singola: la foto grande e i cursori a destra (D per entrare e uscire)
+function devMode(on) {
+  if (on === !!DEV.mode) return;
+  const it = itemAt(loupeIdx);
+  if (on && (!it || (it.x || "").toLowerCase() !== "dng")) return toast("Lo sviluppo è disponibile per i DNG");
+  DEV.mode = on;
+  $("#loupe").classList.toggle("dev-mode", on);
+  $("#loupe-dev").hidden = !on;
+  $("#loupe-devbtn").classList.toggle("on", on);
+  if (on) devLoupeLoad(it.id); else { devFlush(); DEV.fx = false; loupeFilter(); }
+  loupeLayout();
+}
+async function devLoupeLoad(id, keep = false) {
+  const el = $("#loupe-dev");
+  if (!id) { el.dataset.dev = ""; el.innerHTML = `<div class="dv-none">${ICON.dev}<p>Lo sviluppo è disponibile per i DNG.</p></div>`; DEV.fx = false; loupeFilter(); return; }
+  if (DS.id && DS.id !== id) devFlush();
+  if (!keep) { el.dataset.dev = id; DEV.fx = false; loupeFilter(); }
+  const r = await api(`/api/develop?id=${id}`).catch(() => null);
+  if (!r || +el.dataset.dev !== id || !DEV.mode) return;
+  if (!r.available) { el.innerHTML = `<div class="dv-none">${ICON.dev}<p>Questo file non si può regolare.</p></div>`; return; }
+  devSet(id, r);
+  renderDev(el);
+  devPreview();
+  devRender();
+}
+// Anteprima approssimata sull'immagine della vista singola: filtro SVG (#dvf) con una curva
+// di toni (esposizione, contrasto, luci, ombre, bianchi, neri), bilanciamento e saturazione.
+// Mostra la differenza rispetto ai valori dell'immagine a schermo (DEV.base): all'inizio
+// l'anteprima del DNG, poi l'ultimo sviluppo vero arrivato da Core Image (devRender). Così
+// mentre si trascina un cursore la foto risponde subito, e lo sviluppo vero la raggiunge.
+const devCur = () => ({...DEV.v, ...DEV.live});
+// durante il trascinamento: al massimo un aggiornamento del filtro per fotogramma
+let devPending = false;
+function devPreviewSoon() {
+  if (devPending) return;
+  devPending = true;
+  requestAnimationFrame(() => { devPending = false; devPreview(); });
+}
+// dove si vede lo sviluppo: la vista singola in modo Sviluppo, o la foto in cima al pannello
+// informazioni (sviluppo «al volo» nella griglia), ognuna con la sua base
+function devTarget() {
+  if (DEV.mode) return +$("#loupe-dev").dataset.dev === DEV.id && DEV.baseId === DEV.id ? "loupe" : null;
+  return $("#loupe").hidden && DEV.ibaseId === DEV.id && $(`#info .devcard[data-dev="${DEV.id}"]`) && $("#info .prev img") ? "info" : null;
+}
+function devApplyFx() {
+  const im = $("#info .prev img");
+  if (im) im.style.filter = !DEV.mode && DEV.ifx ? "url(#dvf)" : "";
+  loupeFilter();
+}
+function devPreview() {
+  const tgt = devTarget();
+  DEV.fx = DEV.ifx = false;
+  if (!tgt || !DEV.v) return devApplyFx();
+  const cur = devCur(), b = tgt === "loupe" ? DEV.base : DEV.ibase;
+  const d = k => (cur[k] || 0) - (b[k] || 0);
+  const dE = d("Exposure2012"), dC = d("Contrast2012") / 100 + d("Clarity2012") / 400 + d("Dehaze") / 300 + d("Texture") / 800;
+  const dH = d("Highlights2012") / 100, dS = d("Shadows2012") / 100, dW = d("Whites2012") / 100, dB = d("Blacks2012") / 100;
+  const curve = x => {
+    let y = Math.pow(Math.pow(x, 2.2) * Math.pow(2, dE), 1 / 2.2);             // esposizione (in luce lineare)
+    y = 0.5 + (y - 0.5) * (1 + dC * 0.6);                                       // contrasto
+    y += dS * 0.18 * Math.exp(-Math.pow((y - 0.22) / 0.17, 2));                 // ombre
+    y += dH * 0.18 * Math.exp(-Math.pow((y - 0.78) / 0.17, 2));                 // luci
+    // bianchi e neri come nello sviluppo vero (fcimg serve)
+    if (dW > 0) { const t = y * (1 + 1.1 * dW); y = t <= 0.8 ? t : 0.8 + 0.2 * (1 - Math.exp(-(t - 0.8) / 0.2)); }
+    else if (dW < 0) y -= -dW * 0.3 * Math.pow(y, 3);
+    y = Math.max(0, Math.min(1, y));
+    if (dB < 0) y = Math.pow(y, 1 + 1.5 * -dB * (1 - y));
+    else if (dB > 0) y = 1 - Math.pow(1 - y, 1 + 1.3 * dB * y);
+    return Math.max(0, Math.min(1, y));
+  };
+  const table = Array.from({length: 33}, (_, i) => curve(i / 32).toFixed(4)).join(" ");
+  document.querySelectorAll("#dvf feComponentTransfer > *").forEach(fn => fn.setAttribute("tableValues", table));
+  // bilanciamento: differenza in mired tra la temperatura nuova e quella di partenza
+  const T0 = b.Temperature || 5500, T1 = cur.Temperature || T0;
+  const mired = 1e6 / T0 - 1e6 / T1, tint = (cur.Tint || 0) - (b.Tint || 0);
+  const r = 1 + mired * 0.0016, bl = 1 - mired * 0.0016, g = 1 - tint * 0.0018;
+  $("#dvf-wb").setAttribute("values", `${r.toFixed(4)} 0 0 0 0  0 ${g.toFixed(4)} 0 0 0  0 0 ${bl.toFixed(4)} 0 0  0 0 0 1 0`);
+  let sat = 1 + d("Saturation") / 100 + d("Vibrance") / 160 + d("Dehaze") / 400;
+  if (cur.ConvertToGrayscale && !b.ConvertToGrayscale) sat = 0;
+  if (!cur.ConvertToGrayscale && b.ConvertToGrayscale) sat = 1;      // il colore torna solo col render vero
+  $("#dvf-sat").setAttribute("values", Math.max(0, sat).toFixed(4));
+  const fx = !!(dE || dC || dH || dS || dW || dB || mired || tint || sat !== 1);
+  if (tgt === "loupe") DEV.fx = fx; else DEV.ifx = fx;
+  devApplyFx();
+}
+async function devSave(values, ids = [DEV.id], extra = {}) {
+  const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
+  if (!r) { if (DEV.id) refreshDev(); return; }
+  if (r.errori && r.errori.length) toast(`Non salvate in ${r.errori.length} foto: ${r.errori[0][1]}`);
+  if (r.versions) {                              // miniature sviluppate di nuovo: nuovo indirizzo
+    for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+    for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+  }
+  if (r.values && ids.length === 1 && ids[0] === DEV.id) {
+    const v = DS.id === DEV.id && DS.values ? {...r.values, ...DS.values} : r.values;
+    const same = JSON.stringify(v) === JSON.stringify(DEV.v);
+    DEV.v = v;
+    if (!same && !document.activeElement?.closest?.(".devcard")) devRenderAll();
+  }
+  // il segno «sviluppata» nelle miniature: per una foto lo sappiamo, per tante si ricarica la vista
+  if (ids.length > 1 || extra.paste) await reload(true); else { patchItems(ids, {d: r.edited ? 1 : undefined}); render(); }
+  return r;
+}
+// Le modifiche si vedono subito ma si scrivono nel DNG (sul NAS) solo dopo DEV_SAVE_MS senza
+// toccare i cursori, o prima: cambiando foto, uscendo dallo Sviluppo, con ⌘Z, chiudendo l'app.
+// Ogni salvataggio è un passo di Annulla.
+const DEV_SAVE_MS = 4000;
+const DEV_WB_PRESETS = {Daylight: [5500, 10], Cloudy: [6500, 10], Shade: [7500, 10], Tungsten: [2850, 0],
+  Fluorescent: [3800, 21], Flash: [5500, 0]};
+const DS = {id: null, values: null, timer: null};
+function devChange(values) {
+  if (!DEV.v || !DEV.id) return;
+  values = {...values};
+  const wb = values.WhiteBalance;
+  if (DEV_WB_PRESETS[wb]) [values.Temperature, values.Tint] = DEV_WB_PRESETS[wb];
+  else if (wb === "As Shot") { values.Temperature = null; values.Tint = null; }
+  else if (("Temperature" in values || "Tint" in values) && !wb) values.WhiteBalance = "Custom";
+  if (DS.id && DS.id !== DEV.id) devFlush();
+  DEV.v = {...DEV.v, ...values};
+  for (const k in values) delete DEV.live[k];
+  DS.id = DEV.id; DS.values = {...(DS.values || {}), ...values};
+  clearTimeout(DS.timer); DS.timer = setTimeout(devFlush, DEV_SAVE_MS);
+  devRenderAll();
+  devRender();
+}
+function devFlush() {
+  clearTimeout(DS.timer); DS.timer = null;
+  if (!DS.values) return Promise.resolve();
+  const id = DS.id, values = DS.values;
+  DS.id = null; DS.values = null;
+  return devSave(values, [id]);
+}
+// chiudendo la finestra: invio senza aspettare la risposta
+window.addEventListener("pagehide", () => {
+  if (!DS.values) return;
+  try { fetch("/api/develop", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ids: [DS.id], values: DS.values})}); } catch (e) { /* pazienza */ }
+  DS.values = null;
+});
+
+// Sviluppo vero con Core Image (fcimg sul Mac), nella vista singola: una richiesta alla volta,
+// e se nel frattempo i valori sono cambiati se ne fa subito un'altra con gli ultimi.
+// Alla dimensione dello schermo; a piena risoluzione dopo aver ingrandito al 100%.
+const DR = {busy: null, again: false, url: null, failed: false};
+function devRender() {
+  const tgt = devTarget();
+  if (!tgt || !DEV.render || !DEV.v || (tgt === "loupe" && DEV.id !== L.id)) return Promise.resolve();
+  if (DR.busy) { DR.again = true; return DR.busy; }
+  return (DR.busy = devRenderLoop());
+}
+async function devRenderLoop() {
+  try {
+    do {
+      DR.again = false;
+      const tgt = devTarget(); if (!tgt) break;
+      const id = DEV.id, vals = devCur(), dpr = window.devicePixelRatio || 1;
+      const full = tgt === "loupe" && (L.full === "yes" || L.full === "loading");
+      const box = tgt === "loupe" ? stage : $("#info .prev");
+      const max = full ? 0 : Math.max(400, Math.min(3200, Math.round(Math.max(box.clientWidth, box.clientHeight) * dpr)));
+      const res = await fetch("/api/develop/render", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id, values: vals, max})});
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Errore ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      const im = new Image();
+      await new Promise((ok, ko) => { im.onload = ok; im.onerror = () => ko(new Error("immagine non valida")); im.src = url; });
+      if (DEV.id !== id || devTarget() !== tgt || (tgt === "loupe" && L.id !== id)) { URL.revokeObjectURL(url); continue; }
+      if (tgt === "info") {                      // la foto del pannello informazioni
+        const pim = $("#info .prev img"), old = pim.src;
+        pim.onload = () => { if (old.startsWith("blob:")) URL.revokeObjectURL(old); };
+        pim.src = url;
+        DEV.ibase = vals; DEV.ibaseId = id;
+        DR.failed = false;
+        devPreview();
+        continue;
+      }
+      const prev = DR.url; DR.url = url;
+      L.dev = true;
+      if (full) { L.full = "yes"; L.natW = im.naturalWidth; }
+      limg.onload = () => { loupeLayout(); if (prev) URL.revokeObjectURL(prev); };
+      limg.src = url;
+      DEV.base = vals; DEV.baseId = id;
+      DR.failed = false;
+      devPreview();
+    } while (DR.again);
+  } catch (e) {
+    if (!DR.failed) toast("Sviluppo non riuscito: " + e.message + " (resta l'anteprima approssimata)", true);
+    DR.failed = true;
+  } finally { DR.busy = null; }
+}
+function refreshDev() {
+  const box = $("#info"); if (box.querySelector(".devcard")) fillDev(box);
+  if (DEV.mode && DEV.id) devLoupeLoad(DEV.id, true);
+}
+function devRenderAll() {
+  document.querySelectorAll(".devcard").forEach(el => { if (+el.dataset.dev === DEV.id) renderDev(el); });
+  devPreview();
+}
+function devCopy() {
+  if (!DEV.v || !S.sel.has(DEV.id)) return toast("Seleziona un DNG per copiarne le impostazioni di sviluppo");
+  const {WhiteBalance, ConvertToGrayscale} = DEV.v;
+  DEVCLIP = {WhiteBalance, ConvertToGrayscale};
+  for (const r of DEV_ROWS) if (r !== "-") DEVCLIP[r[0]] = DEV.v[r[0]];
+  toast("Impostazioni di sviluppo copiate: selezionale altre foto e premi ⇧⌘V");
+  devRenderAll();
+}
+async function devPaste() {
+  if (!DEVCLIP) return toast("Prima copia le impostazioni da un DNG (⇧⌘C)");
+  const ids = selIds(); if (!ids.length) return;
+  await devFlush();
+  const r = await devSave(DEVCLIP, ids, {paste: true});
+  if (r) { toast(`Impostazioni incollate in ${r.done.toLocaleString("it-IT")} DNG`); refreshDev(); }
+}
+async function devReset(ids) {
+  await devFlush();
+  const r = await safe(() => api("/api/develop", {ids, reset: true}));
+  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); }
+}
+document.addEventListener("input", e => {
+  const inp = e.target.closest(".devcard input[type=range]"); if (!inp) return;
+  const row = inp.closest(".dv-row"), k = row.dataset.k;
+  row.querySelector("output").textContent = devFmt(k, devFromSlider(k, inp.value));
+  row.classList.remove("unset");
+  DEV.live[k] = devFromSlider(k, inp.value);
+  devPreviewSoon();
+  devRender();
+});
+document.addEventListener("change", e => {
+  const inp = e.target.closest(".devcard input[type=range]");
+  if (inp) { const k = inp.closest(".dv-row").dataset.k; inp.blur(); return devChange({[k]: devFromSlider(k, inp.value)}); }
+  const wb = e.target.closest("[data-dv-wb]");
+  if (wb) { wb.blur(); devChange({WhiteBalance: wb.value}); }
+});
+$("#loupe-devbtn").onclick = () => devMode(!DEV.mode);
+document.addEventListener("dblclick", e => {
+  const lab = e.target.closest(".devcard .dv-row label"); if (!lab) return;
+  const k = lab.parentNode.dataset.k;
+  if (k === "Temperature" || k === "Tint") return devChange({WhiteBalance: "As Shot"});
+  devChange({[k]: 0});
+});
+// valori a mano: clic sul numero, si scrive (anche con la virgola), Invio conferma, Esc annulla,
+// ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo
+const DEV_LIMITS = {Temperature: [2000, 50000, 50], Tint: [-150, 150, 1], Exposure2012: [-5, 5, 0.05]};
+const devLimits = k => DEV_LIMITS[k] || [-100, 100, 1];
+function devEditValue(out) {
+  const row = out.closest(".dv-row"), k = row.dataset.k, cardEl = row.closest(".devcard");
+  if (!DEV.writable || row.querySelector(".dv-num")) return;
+  const cur = devCur()[k];
+  const inp = document.createElement("input");
+  inp.className = "dv-num"; inp.type = "text"; inp.inputMode = "decimal"; inp.spellcheck = false;
+  inp.value = cur == null ? "" : k === "Exposure2012" ? (+cur).toFixed(2).replace(".", ",") : String(Math.round(cur));
+  out.hidden = true; out.after(inp); inp.focus(); inp.select();
+  let done = false;
+  const parse = () => {
+    const n = parseFloat(inp.value.trim().replace(/\s/g, "").replace("−", "-").replace(",", "."));
+    if (!isFinite(n)) return null;
+    const [min, max] = devLimits(k);
+    const v = Math.max(min, Math.min(max, n));
+    return k === "Exposure2012" ? Math.round(v * 100) / 100 : Math.round(v);
+  };
+  const finish = (save, next = 0) => {
+    if (done) return; done = true;
+    const v = save ? parse() : null;
+    inp.remove(); out.hidden = false;
+    if (v != null && v !== cur) devChange({[k]: v});
+    if (next) {             // dopo devChange le righe sono nuove (la scheda resta): si cerca per chiave
+      const all = [...cardEl.querySelectorAll(".dv-row")];
+      const i = all.findIndex(r => r.dataset.k === k), to = all[i + next];
+      if (to) devEditValue(to.querySelector("output"));
+    }
+  };
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    else if (e.key === "Tab") { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const [min, max, step] = devLimits(k), base = parse() ?? (k === "Temperature" ? 5500 : 0);
+      const v = Math.max(min, Math.min(max, base + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)));
+      inp.value = k === "Exposure2012" ? v.toFixed(2).replace(".", ",") : String(Math.round(v));
+      inp.select();
+    }
+  });
+  inp.addEventListener("blur", () => finish(true));
+}
+document.addEventListener("click", e => {
+  const card = e.target.closest(".devcard"); if (!card) return;
+  const out = e.target.closest(".dv-row output");
+  if (out) return devEditValue(out);
+  if (e.target.closest("[data-dv-toggle]")) {
+    DEV.open = !DEV.open; try { localStorage.setItem("devAperto", DEV.open ? "1" : "0"); } catch (err) { /* niente */ }
+    return renderDev(card);
+  }
+  const g = e.target.closest("[data-dv-gray]");
+  if (g) { const on = g.dataset.dvGray === "1"; if (on !== !!DEV.v.ConvertToGrayscale) devChange({ConvertToGrayscale: on}); return; }
+  if (e.target.closest("[data-dv-reset]")) return devReset([DEV.id]);
+  if (e.target.closest("[data-dv-copy]")) return devCopy();
+  if (e.target.closest("[data-dv-paste]")) return devPaste();
+});
+
+// pila: miniature dei componenti (clic: apri) e «Mostra le foto della pila»
 async function fillStackRow(box) {
   const el = box.querySelector(".stackbar"); if (!el) return;
   const d = await stackInfo(+el.dataset.stack).catch(() => null); if (!d) return;
   el.innerHTML = `<div class="sb-head">${ICON.stack}<span>Pila di ${d.photos.length} foto</span>
       <button class="link" data-stack-open="${d.id}">Mostra le foto della pila</button></div>
-    <div class="sb-thumbs">${d.photos.map(p => `<button data-ps="${p.id}" class="${p.id === d.cover ? "cover" : ""}" title="${esc(p.n)}${p.id === d.cover ? " (copertina)" : ""} — clic: apri in Photoshop"><img src="${thumbURL(p.id)}" alt="" onerror="this.remove()"></button>`).join("")}</div>`;
+    <div class="sb-thumbs">${d.photos.map(p => `<button data-ps="${p.id}" class="${p.id === d.cover ? "cover" : ""}" title="${esc(p.n)}${p.id === d.cover ? " (copertina)" : ""} — clic: apri"><img src="${thumbURL(p.id)}" alt="" onerror="this.remove()"></button>`).join("")}</div>`;
 }
 // gemello RAW di un JPG: si apre a parte (le altre operazioni valgono per tutti e due)
 function pairRow(id) {
   const p = PAIR.get(id); if (!p) return "";
   const x = esc(p.x.toUpperCase());
   return `<div class="pairbar"><span class="ext alt">${x}</span><span>Anche in ${x}</span>
-    <button data-open-pair="photoshop" title="Apri il ${x} in Photoshop">Apri ${x}</button><button class="ico" data-open-pair="finder" title="Mostra il ${x} nel Finder">${ICON.finder}</button></div>`;
+    <button data-open-pair="default" title="Apri il ${x}">Apri ${x}</button><button class="ico" data-open-pair="finder" title="Mostra il ${x} nel Finder">${ICON.finder}</button></div>`;
 }
-// pulsanti del pannello: Photoshop è l'azione principale, rotazioni come icone
+// pulsanti del pannello: Apri (con l'app predefinita del Mac) è l'azione principale, rotazioni come icone
 function actionRows(one) {
-  const ps = `Apri in Photoshop${!one && S.sel.size > 50 ? " (prime 50)" : ""}`;
-  return `<div class="row acts-main"><button class="primary" data-open="photoshop" title="⌘E">${ps}</button>
+  const ps = `Apri${!one && S.sel.size > 50 ? " (prime 50)" : ""}`;
+  return `<div class="row acts-main"><button class="primary" data-open="default" title="⌘E · altre app: tasto destro › Apri con">${ps}</button>
       <span class="rot"><button class="ico" data-rot="-90" title="Ruota a sinistra (⌘←)">${ICON.rotl}</button><button class="ico" data-rot="90" title="Ruota a destra (⌘→)">${ICON.rotr}</button></span></div>
     <div class="row acts-sec">${one ? `<button data-open="finder" title="⌘R">${ICON.finder}Mostra nel Finder</button>` : ""}<button data-act="export" title="⇧⌘E">${ICON.export}Esporta JPEG…</button></div>`;
 }
@@ -930,7 +1307,7 @@ function showMulti(box) {
 
 $("#info").addEventListener("click", async e => {
   const so = e.target.closest("[data-stack-open],[data-ps]");
-  if (so) { e.preventDefault(); return so.dataset.stackOpen ? enterStack(+so.dataset.stackOpen) : safe(() => api("/api/open", {ids: [+so.dataset.ps], how: "photoshop"})); }
+  if (so) { e.preventDefault(); return so.dataset.stackOpen ? enterStack(+so.dataset.stackOpen) : safe(() => api("/api/open", {ids: [+so.dataset.ps], how: "default"})); }
   const t = e.target.closest("[data-open-pair],[data-rate],[data-flag],[data-label],[data-open],[data-act],[data-uncoll],[data-unkw],[data-goto],[data-rot]");
   if (!t) return;
   e.preventDefault();
@@ -983,7 +1360,10 @@ function openLoupe(i, alt = null) {
   if (it.p) pb.innerHTML = `<span class="${raw ? "" : "on"}">${esc(it.x.toUpperCase())}</span><span class="${raw ? "on" : ""}">${esc(it.p.x.toUpperCase())}</span>`;
   L.raw = raw;
   loupeStackRow(it, showId);
-  Object.assign(L, {i, id: showId, z: 1, tx: 0, ty: 0, natW: 0, full: "no", video: isVideo(it.x)});
+  const dng = (it.x || "").toLowerCase() === "dng" && !it.m;
+  $("#loupe-devbtn").hidden = !dng;
+  if (DEV.mode) devLoupeLoad(dng ? it.id : null);
+  Object.assign(L, {i, id: showId, z: 1, tx: 0, ty: 0, natW: 0, full: "no", dev: false, video: isVideo(it.x)});
   stopVideo();
   limg.hidden = L.video;
   $("#loupe").classList.toggle("is-video", L.video);
@@ -1006,7 +1386,7 @@ function openLoupe(i, alt = null) {
   limg.onload = () => loupeLayout();
   limg.src = thumbURL(showId);
   const big = new Image();
-  big.onload = () => { if (L.id === showId && L.full === "no") limg.src = big.src; };
+  big.onload = () => { if (L.id === showId && L.full === "no" && !L.dev) limg.src = big.src; };
   big.src = previewURL(showId);
   $("#loupe-name").textContent = `${showName} · ${fmtDate(it.t)}`;
   $("#loupe").hidden = false;
@@ -1036,7 +1416,7 @@ function stopVideo() {
   v.pause(); v.removeAttribute("src"); v.removeAttribute("poster"); v.load(); v.hidden = true;
   $("#loupe-novideo").hidden = true;
 }
-function closeLoupe() { stopVideo(); $("#loupe").hidden = true; L.id = null; setExpo(0); stripHide(true); }
+function closeLoupe() { stopVideo(); devMode(false); $("#loupe").hidden = true; L.id = null; setExpo(0); stripHide(true); }
 
 // Striscia delle foto vicine: compare portando il mouse sulla barra in basso, permette di
 // saltare avanti o indietro di qualche foto in una serie e sparisce ~2,5 s dopo che il mouse
@@ -1121,10 +1501,17 @@ $("#loupe").addEventListener("mouseleave", () => { if (STRIP.open && !STRIP.time
 // che nei valori sRGB (gamma ~2,2) equivale a moltiplicare per 2^(EV/2,2): è brightness().
 // Resta uguale scorrendo le foto (utile per una serie scura) e si azzera chiudendo la vista.
 const expoIn = $("#loupe-expo"); rangeFill(expoIn);
+// filtri sull'immagine della vista singola: anteprima approssimata dello sviluppo + esposizione di visione
+function loupeFilter() {
+  const f = [];
+  if (DEV.fx) f.push("url(#dvf)");
+  if (L.expo) f.push(`brightness(${Math.pow(2, L.expo / 2.2).toFixed(4)})`);
+  limg.style.filter = f.join(" ");
+}
 function setExpo(ev) {
   ev = Math.round(Math.max(-3, Math.min(3, ev)) * 10) / 10;
   expoIn.value = ev; rangeFill(expoIn);
-  limg.style.filter = ev ? `brightness(${Math.pow(2, ev / 2.2).toFixed(4)})` : "";
+  L.expo = ev; loupeFilter();
   $("#loupe-expo-val").textContent = ev ? (ev > 0 ? "+" : "−") + Math.abs(ev).toFixed(1).replace(".", ",") + " EV" : "0 EV";
   expoIn.closest(".expo").classList.toggle("on", !!ev);
 }
@@ -1170,6 +1557,9 @@ function loupeZoomAt(px, py, z, animate = false) {
 function loupeLoadFull() {
   if (L.full !== "no") return Promise.resolve();
   L.full = "loading"; loupeApply();
+  if (DEV.mode && DEV.render && DEV.id === L.id) {      // in Sviluppo: lo sviluppo vero a piena risoluzione
+    return devRender().then(() => { if (L.full === "loading") { L.full = "no"; loupeApply(); } });
+  }
   const id = L.id;
   return new Promise(res => {
     const im = new Image();
@@ -1274,7 +1664,8 @@ document.addEventListener("keydown", async e => {
   if (e.key === "Escape" && !$("#fpanel").hidden) { e.preventDefault(); closeFilters(); return; }
   if (e.key === "Escape" && !$("#menu-export").hidden) { e.preventDefault(); $("#menu-export").hidden = true; return; }
   if (e.key === "Escape") {
-    if (loupe) { e.preventDefault(); closeLoupe(); }
+    if (loupe && DEV.mode) { e.preventDefault(); devMode(false); }
+    else if (loupe) { e.preventDefault(); closeLoupe(); }
     else if (S.sel.size) { e.preventDefault(); S.sel.clear(); selChanged(); }
     return;            // niente da fare: il Mac emette il normale suono di avviso
   }
@@ -1284,13 +1675,15 @@ document.addEventListener("keydown", async e => {
   if (loupe && !mod && !L.video) {
     const kz = e.key.toLowerCase();
     if (kz === "z") { e.preventDefault(); return loupeToggle(stage.clientWidth / 2, stage.clientHeight / 2); }
+    if (kz === "d") { e.preventDefault(); return devMode(!DEV.mode); }
     if (kz === "v" && itemAt(loupeIdx)?.p) { e.preventDefault(); return openLoupe(loupeIdx, L.raw ? null : pairAlt(itemAt(loupeIdx))); }
     if (e.key === "+" || e.key === "=") { e.preventDefault(); return loupeKeyZoom(1.5); }
     if (e.key === "-") { e.preventDefault(); return loupeKeyZoom(1 / 1.5); }
   }
   if (loupe && !mod && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); return loupeStep(e.key === "ArrowRight" ? 1 : -1); }
   const shortcut = mod && (e.shiftKey && e.key.toLowerCase() === "e" ? "exportSel" :
-    {a: "selectAll", e: "photoshop", r: "finder", k: "keywords", d: "selectNone", backspace: "deleteFiles", g: "stack",
+    e.shiftKey && e.key.toLowerCase() === "c" ? "devCopy" : e.shiftKey && e.key.toLowerCase() === "v" ? "devPaste" :
+    {a: "selectAll", e: "open", r: "finder", k: "keywords", d: "selectNone", backspace: "deleteFiles", g: "stack",
      z: e.shiftKey ? "redo" : "undo",
      "[": "rotateLeft", "]": "rotateRight", arrowleft: "rotateLeft", arrowright: "rotateRight"}[e.key.toLowerCase()]);
   // nell'app per Mac queste scorciatoie arrivano dalla barra dei menu
@@ -1429,7 +1822,7 @@ function helpDialog() {
     ["Raccolte e parole chiave", [
       ["C · B", "Aggiungi a raccolta…"], ["⌫", "Togli dalla raccolta corrente"], ["⌘K", "Aggiungi parole chiave"]]],
     ["Aprire e modificare", [
-      ["⌘E", "Apri in Photoshop"], ["⌘R", "Mostra nel Finder"], ["⌘C", "Copia le foto (da incollare nel Finder o in un'altra app)"],
+      ["⌘E", "Apri (con l'app predefinita; altre: tasto destro › Apri con)"], ["⌘R", "Mostra nel Finder"], ["⌘C", "Copia le foto (da incollare nel Finder o in un'altra app)"],
       ["⌘← · ⌘→", "Ruota a sinistra · a destra"], ["F2", "Rinomina"], ["⇧⌘E", "Esporta in JPEG…"],
       ["⌘⌫", "Elimina il file dal disco…"], ["⌥⌘M", "Mappa dei luoghi"], ["⌘Z · ⇧⌘Z", "Annulla · Ripeti"]]],
     ["Vista ingrandita", [
@@ -1471,6 +1864,7 @@ async function undoRedo(redo = false) {
   if (undoBusy) return;
   undoBusy = true;
   try {
+    await devFlush();                            // le regolazioni in attesa diventano un passo annullabile
     const r = await api(redo ? "/api/redo" : "/api/undo", {});
     if (!r.label) return toast(redo ? "Niente da ripetere" : "Niente da annullare");
     toast(`${redo ? "Ripetuto" : "Annullato"}: ${r.label}`);
@@ -1486,6 +1880,7 @@ async function undoRedo(redo = false) {
       S.sel.clear(); ids.forEach(id => S.sel.add(id));
       setScope(scope);                           // keepSelection riseleziona le foto presenti
     } else { await reload(true); showInfo(true); }
+    if (DEV.mode && DEV.id) devLoupeLoad(DEV.id, true);   // cursori e sviluppo della vista singola
   } catch (e) { toast(e.message, true); }
   finally { undoBusy = false; }
 }
@@ -1537,6 +1932,7 @@ const COMMANDS = {
   newColl: () => newCollection(false, selIds()), newSet: () => newCollection(true),
   stack: () => createStack(),
   undo: () => undoRedo(false), redo: () => undoRedo(true),
+  devCopy: () => devCopy(), devPaste: () => devPaste(),
   selectAll: () => {
     const a = document.activeElement;
     if (a && a.matches("input, textarea")) return a.select();
@@ -1544,6 +1940,7 @@ const COMMANDS = {
   },
   selectNone: () => { S.sel.clear(); selChanged(); },
   find: () => $("#search").focus(),
+  open: openWith("default"), openWithOther: openWith("choose"),
   photoshop: openWith("photoshop"), finder: openWith("finder"), openDefault: openWith("default"),
   loupe: needSel(() => { if (S.cursor >= 0) openLoupe(S.cursor); }),
   addToColl: needSel(() => pickCollection(selIds())),
@@ -1575,6 +1972,7 @@ function nativePick(kind) {
   });
 }
 window.fc = {
+  devFlush,                                      // dall'app prima di uscire
   cmd(name) {
     if ($("#dlg").open && !["selectAll"].includes(name)) return;
     if (!CAT && !["selectAll", "help"].includes(name)) return;   // c'è già la schermata dei cataloghi
@@ -1734,13 +2132,17 @@ async function photoMenu() {
   const n = S.sel.size, one = n === 1;
   let d = null;
   if (one) d = (S.detail && S.sel.has(S.detail.id)) ? S.detail : await api(`/api/photo/${selIds()[0]}`).catch(() => null);
+  // «Apri con»: le app che macOS conosce per questo tipo di file (dalla prima foto)
+  const apps = n ? ((await api(`/api/openwith?id=${shownIds()[0] || selIds()[0]}`).catch(() => null)) || {}).apps || [] : [];
+  const openApp = path => safe(() => api("/api/open", {ids: shownIds(), how: "app", app: path}));
   const [k, v] = S.scope.split(":");
   const cur = k === "collection" && S.tree.collections.find(c => c.id == v && !c.set);
   const recent = store.get("recentColl", []).map(id => S.tree.collections.find(c => c.id === id)).filter(c => c && !c.set);
   const what = one ? "la foto" : `${n.toLocaleString("it-IT")} foto`;
   return [
-    {label: one ? "Apri in Photoshop" : `Apri ${Math.min(n, 50)} foto in Photoshop`, key: "⌘E", run: COMMANDS.photoshop},
-    {label: "Apri con l'app predefinita", run: COMMANDS.openDefault},
+    {label: one ? "Apri" : `Apri ${Math.min(n, 50)} foto`, key: "⌘E", run: COMMANDS.open},
+    {label: "Apri con", sub: [...apps.map(a => ({label: a.name + (a.default ? " (predefinita)" : ""), run: () => openApp(a.path)})),
+      "-", {label: "Altra app…", run: COMMANDS.openWithOther}]},
     {label: "Mostra nel Finder", key: "⌘R", run: COMMANDS.finder},
     one && $("#loupe").hidden && {label: "Vista ingrandita", key: "Spazio", run: COMMANDS.loupe},
     "-",
@@ -1761,6 +2163,10 @@ async function photoMenu() {
       {label: "Scartata", key: "X", checked: d && d.flag === -1, run: () => setMeta({flag: -1})},
       {label: "Nessuna", key: "U", checked: d && !d.flag, run: () => setMeta({flag: 0})}]},
     {label: "Aggiungi parole chiave…", key: "⌘K", run: COMMANDS.keywords},
+    devInSelection() && {label: "Sviluppo", sub: [
+      one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
+      {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
+      "-", {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
     "-",
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
@@ -2582,12 +2988,13 @@ async function importDrop(dt, fid) {
 // Un solo pannello sotto «Filtri»: etichetta, bandierina, formato, anno, luogo e dati di scatto
 // (fotocamera, obiettivo, focale, apertura, tempo, ISO), con i conteggi della vista (/api/facets).
 let searchT;
-const F0 = {label: "", flag: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
+const F0 = {label: "", flag: "", dev: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
 S.f = {...F0};
 S.ftext = {};                 // testo leggibile di ogni filtro attivo (etichette sotto il titolo)
-const FNAMES = {label: "Etichetta", flag: "Bandierina", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
+const FNAMES = {label: "Etichetta", flag: "Bandierina", dev: "Sviluppo", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
   focal: "Focale", fnum: "Apertura", expo: "Tempo", iso: "ISO"};
 const FLAGS = [["", "Tutte"], ["1", "Scelte"], ["-1", "Scartate"], ["0", "Senza"]];
+const DEVS = [["", "Tutti"], ["1", "Modificati"], ["0", "Non modificati"]];
 // filtri attivi, con il testo per le etichette sotto il titolo
 function activeFilters() {
   const out = [], q = $("#search").value.trim();
@@ -2639,7 +3046,9 @@ async function renderFilters() {
     const cnt = F.label[k] || 0, on = S.f.label === k;
     return `<button class="fp-sw lbl-${k}${on ? " on" : ""}" data-fk="label" data-fv="${k}" data-ft="${esc(name.toLowerCase())}" title="${esc(name)} · ${n(cnt)} foto"${!cnt && !on ? " disabled" : ""}></button>`;
   }).join("");
-  const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="1">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
+  const flags = `<div class="fp-seg">${FLAGS.map(([v, t]) => `<button class="${S.f.flag === v ? "on" : ""}" data-fk="flag" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="flag">${t}${v !== "" ? `<span>${n(F.flag[v] || 0)}</span>` : ""}</button>`).join("")}</div>`;
+  const devN = (F.dev["0"] || 0) + (F.dev["1"] || 0);
+  const devs = devN || S.f.dev ? `<div class="fp-seg">${DEVS.map(([v, t]) => `<button class="${S.f.dev === v ? "on" : ""}" data-fk="dev" data-fv="${v}" data-ft="${t.toLowerCase()}" data-seg="dev">${t}${v !== "" ? `<span>${n(F.dev[v] || 0)}</span>` : ""}</button>`).join("")}</div>` : "";
   // ogni gruppo lungo è una riga a tendina: «Fotocamera   Tutte ▾»; un clic apre l'elenco (uno alla volta)
   const dd = (k, title, items) => {
     items = items.map(x => ({value: String(x.value), label: x.label || String(x.value), n: x.n})).filter(x => x.n || S.f[k] === x.value);
@@ -2659,6 +3068,7 @@ async function renderFilters() {
     <div class="fp-scroll">
       ${group("Etichetta", `<div class="fp-sws">${labels}</div>`)}
       ${group("Bandierina", flags)}
+      ${devs ? group("Sviluppo dei DNG", devs) : ""}
       <div class="fp-dds">
         ${dd("ext", "Formato", F.ext)}
         ${dd("year", "Anno", F.year)}
@@ -2684,7 +3094,7 @@ $("#fpanel").addEventListener("click", e => {
   if (b) {
     const k = b.dataset.fk, v = b.dataset.fv;
     S.fpOpen = null;
-    if (b.dataset.seg) { S.f.flag = v; if (v) S.ftext.flag = b.dataset.ft; else delete S.ftext.flag; markFilters(); return reload(); }
+    if (b.dataset.seg) { S.f[k] = v; if (v) S.ftext[k] = b.dataset.ft; else delete S.ftext[k]; markFilters(); return reload(); }
     return setFilter(k, v, b.dataset.ft);
   }
   if (e.target.closest("[data-fclear]")) return clearFilters();

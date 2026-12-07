@@ -51,15 +51,53 @@ italiano**, con parole semplici e senza gergo.
 | `lightroom.py` | importazione da `.lrcat` (da una copia temporanea) ed esportazione verso un catalogo |
 | `gestione_file.py` | duplicati, elimina, sposta, rinomina, cartelle, recupero delle rinomine interrotte |
 | `thumbs.py` | miniature (QuickLook/sips), coda con priorità (`Prefetcher`), piena risoluzione, `find_imghelper()` |
+| `sviluppo.py` | regolazioni del pannello Base nei DNG: legge e scrive gli attributi `crs:` di Camera Raw nell'XMP (tag 700), sul posto nello spazio libero o in coda al file aggiornando il puntatore; poi rilegge e verifica |
+
 | `conversione.py` / `esporta.py` / `salva.py` | RAW → DNG e PNG/TIFF/BMP/WebP… → JPEG (`TO_JPEG`, stesso elenco in app.js); esportazione JPEG; «raccolta così com'è» |
 | `exif.py` | lettore EXIF minimale (data, dimensioni, GPS, dati di scatto), video MP4/MOV, nomi di fotocamere e obiettivi |
 | `luoghi.py` | nome del luogo dalle coordinate (dati in `dati/`) |
 | `static/app.js` | tutta l'interfaccia, in sezioni `// ====` |
 | `static/mappa.js` | mappa dei luoghi (canvas, Mercatore, filtro per area) |
 | `mac/Provinia.swift` | finestra, menu nativi, avvio del motore, trascinamento verso il Finder, ⌘C, ⌘Z |
-| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO) |
+| `mac/fcimg.swift` | `fcimg info` (metadati in JSON), `tojpeg`, `export` (ImageIO), `serve` (sviluppo dei RAW con Core Image), `apps` (le app per «Apri con», da `NSWorkspace`) |
 | `strumenti/` | rigenerare i dati della mappa e dei luoghi (`crea_mappa.py`, `crea_luoghi.js`) |
 | `../.github/workflows/provinia-mac.yml` | costruzione dell'app da condividere |
+
+**Sviluppo vero (Core Image).** `fcimg serve` resta aperto (un solo processo, `thumbs.develop_render`,
+richieste JSON una per riga) e tiene in memoria il `CIRAWFilter` dell'ultimo file: muovendo un
+cursore non si rilegge il RAW dal NAS. Il `CIRAWFilter` si crea dai byte (`imageData`), non
+dall'URL: con l'URL il file restava aperto sul NAS e Photoshop non riusciva ad aprirlo («errore di
+disco» o «tipo di file non riconosciuto», solo per l'ultimo DNG sviluppato; la copia sulla Scrivania
+si apriva). Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
+ombre con `CIHighlightShadowAdjust`; contrasto, bianchi, neri con una curva (`CIColorCurves` in sRGB);
+texture e chiarezza con `CIUnsharpMask` (raggio piccolo/grande); poi vividezza e saturazione. I
+coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. `POST /api/develop/render`
+{id, values, max} restituisce il JPEG. Nell'interfaccia (`devRender`) una richiesta alla volta e,
+se i valori sono cambiati intanto, subito un'altra con gli ultimi; nel frattempo il filtro SVG `#dvf`
+(`devPreview`) mostra la differenza dall'ultimo render arrivato (`DEV.base`). Su Linux senza fcimg
+resta solo il filtro; per provare il giro: `FOTOCAT_DEVHELPER` = uno script che risponde «ok».
+
+**Miniature delle foto regolate.** La colonna `devp` (1 = Provinia ha scritto le regolazioni
+nel DNG) resta anche se poi il file cambia altrove: l'anteprima incorporata non segue le
+regolazioni (Lightroom con ⌘S scrive solo i metadati), quindi per queste foto miniature,
+anteprime e piena risoluzione si sviluppano con `fcimg serve` leggendo i valori dal file
+(`thumbs._dev_values`); se non riesce, l'anteprima incorporata come prima. Le altre foto, anche
+regolate in Lightroom, non cambiano (decodificare il RAW dal NAS per ogni miniatura sarebbe lento).
+`develop_set` restituisce le nuove `versions` così la griglia ricarica la miniatura.
+
+**Dove si vede lo sviluppo.** `devTarget()`: la vista singola in modo Sviluppo (`DEV.base`) o, nella
+griglia, la foto in cima al pannello informazioni (`DEV.ibase`, render a ~2× la larghezza del pannello).
+Il filtro `#dvf` sta fuori da `#loupe` (dentro un elemento nascosto WebKit potrebbe ignorarlo).
+
+**Apri / Apri con.** ⌘E e il pulsante «Apri» usano l'app predefinita (`open`); «Apri con» elenca le app
+di `fcimg apps` (`GET /api/openwith?id=`, poi `open -a`), «Altra app…» le fa scegliere con
+`choose application` (osascript). Il comando `photoshop` resta per compatibilità ma non è più nei menu.
+
+**Salvataggio ritardato.** `devChange` aggiorna subito `DEV.v` e accumula in `DS`; `devFlush` scrive
+dopo 4 s di quiete, cambiando foto, uscendo dallo Sviluppo, prima di ⌘Z, incolla e reimposta, alla
+chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
+(`applicationShouldTerminate` → `fc.devFlush()` con `callAsyncJavaScript`, al massimo 5 s).
+
 
 ## Dati
 
@@ -71,7 +109,9 @@ italiano**, con parole semplici e senza gergo.
 - **Schema** (`catalog.py`): `roots`, `folders`, `photos`, `collections` (`is_set`), `collection_photos`,
   `keywords` (albero), `photo_keywords`, `stacks` + `stack_photos`, `dir_state`, `meta`.
   `photos` ha anche `rotation`, GPS (`gps_lat`, `gps_lon`, `gps_read`, `place`) e dati di scatto
-  (`cam`, `lens`, `focal`, `focal35`, `fnum`, `expo` in secondi, `iso`, `shot_read`).
+  (`cam`, `lens`, `focal`, `focal35`, `fnum`, `expo` in secondi, `iso`, `shot_read`) e `dev`
+  (regolazioni dei DNG diverse dal predefinito, JSON; `''` = nessuna, NULL = da leggere: le legge
+  il lavoro «Dati delle foto»; il file resta la fonte, `/api/develop` lo rilegge).
   **Colonna nuova** = aggiungerla sia in `SCHEMA` sia in `ADDED_COLUMNS` (i cataloghi esistenti la
   ricevono con `ALTER TABLE` all'apertura). `rating` resta solo per Lightroom: le stelle non sono
   nell'interfaccia (l'utente non le usa).
@@ -236,4 +276,10 @@ però il workflow compila).
 - scrivere la rotazione dentro i JPEG (solo l'etichetta di orientamento), su richiesta;
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
-- raccolte smart; trascinamento verso il Finder anche nel browser.
+- raccolte smart; trascinamento verso il Finder anche nel browser;
+- sviluppo dei DNG: esportazione JPEG con le modifiche (`fcimg serve` a piena risoluzione,
+  come `get_full` per le foto con `devp`); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
+  (algoritmi Adobe non pubblici): stessi parametri, resa simile;
+- «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
+  per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato
+  con le modifiche (come «Modifica in» di Lightroom).

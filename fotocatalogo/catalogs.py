@@ -116,7 +116,6 @@ def startup_catalog():
     return found[0] if found else None
 
 
-# ---------------------------------------------------------------- l'app ora si chiama Provinia
 # ---------------------------------------------------------------- immagini cifrate (hdiutil)
 def _hdiutil(args, password_bytes=b""):
     try:
@@ -132,9 +131,18 @@ def _mountpoint(path):
 
 def attach(path, password):
     mp = _mountpoint(path)
-    if os.path.isfile(os.path.join(mp, DB_NAME)):
-        detach(path)   # residuo di una chiusura improvvisa: si richiede comunque la password
-    os.makedirs(mp, exist_ok=True)
+    if os.path.lexists(mp):
+        # residuo di una chiusura improvvisa o di uno stop del Mac: catalogo ancora sbloccato,
+        # oppure punto di montaggio "morto" (esiste ma non è più una cartella leggibile, e
+        # makedirs darebbe «File exists»). Si richiude e si riparte; la password serve comunque.
+        detach(path)
+    os.makedirs(MOUNTS, exist_ok=True)
+    try:
+        os.mkdir(mp)
+    except FileExistsError:
+        if not os.path.isdir(mp):
+            raise CatalogError("Il catalogo protetto è rimasto aperto in modo anomalo. "
+                               "Chiudi Provinia e riaprila; se non basta, riavvia il Mac.")
     code, out = _hdiutil(["attach", path, "-stdinpass", "-nobrowse", "-noautoopen", "-noverify",
                           "-mountpoint", mp], password.encode() + b"\0")
     if code != 0:
@@ -150,13 +158,25 @@ def attach(path, password):
 
 def detach(path):
     mp = _mountpoint(path)
-    if not os.path.exists(mp):
+    if not os.path.lexists(mp):     # lexists: anche un punto di montaggio "morto"
         return
     code, _ = _hdiutil(["detach", mp, "-quiet"])
     if code != 0:
-        _hdiutil(["detach", mp, "-force", "-quiet"])
+        code, _ = _hdiutil(["detach", mp, "-force", "-quiet"])
+    if code != 0 and os.path.lexists(mp) and not os.path.isdir(mp):
+        try:        # volume "morto" che hdiutil non riconosce più: lo stacca diskutil
+            subprocess.run(["diskutil", "unmount", "force", mp], capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    _remove_mountpoint(mp)
+
+
+def _remove_mountpoint(mp):
     try:
-        os.rmdir(mp)
+        if os.path.islink(mp) or os.path.isfile(mp):
+            os.remove(mp)
+        else:
+            os.rmdir(mp)
     except OSError:
         pass
 
@@ -168,10 +188,7 @@ def lock_leftovers():
     for n in os.listdir(MOUNTS):
         mp = os.path.join(MOUNTS, n)
         _hdiutil(["detach", mp, "-force", "-quiet"])
-        try:
-            os.rmdir(mp)
-        except OSError:
-            pass
+        _remove_mountpoint(mp)
 
 
 def create_encrypted(path, name, password):

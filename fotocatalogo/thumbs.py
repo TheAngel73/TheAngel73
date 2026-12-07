@@ -26,7 +26,9 @@ Priorità: le miniature richieste da chi guarda passano davanti a tutto.
 """
 import collections
 import glob
+import json
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -34,6 +36,7 @@ import tempfile
 import threading
 from time import monotonic as time_now
 
+import sviluppo  # noqa: E402
 from catalog import VIDEO_EXT  # noqa: E402
 
 SIZES = {"m": 480, "l": 2048}
@@ -193,13 +196,21 @@ def _base_thumb(cat, cache_dir, photo_id, size, slots, alive=None):
         _unavailable.pop(photo_id, None)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         part = dst + f".{threading.get_ident()}.part.jpg"
+        devv = _dev_values(cat, photo_id, src)
+
+        def make():
+            # DNG regolato in Provinia: sviluppato dal RAW con le regolazioni (se non riesce,
+            # l'anteprima incorporata come per tutte le altre)
+            if devv is not None and develop_render(src, part, devv, SIZES[size]) is None:
+                return True
+            return (_make_mac if IS_MAC else _make_pillow)(src, part, SIZES[size])
         if slots:
             with slots:
                 if alive and not alive():
                     return None          # chi l'ha chiesta non la aspetta più
-                ok = (_make_mac if IS_MAC else _make_pillow)(src, part, SIZES[size])
+                ok = make()
         else:
-            ok = (_make_mac if IS_MAC else _make_pillow)(src, part, SIZES[size])
+            ok = make()
         if ok and os.path.exists(part):
             os.replace(part, dst)
             with _locks_guard:
@@ -373,8 +384,11 @@ def get_full(cat, cache_dir, photo_id):
     os.makedirs(folder, exist_ok=True)
     part = dst + ".part.jpg"
     helper = find_imghelper()
+    devv = _dev_values(cat, photo_id, src)
     with _full_slots:
-        if helper:
+        if devv is not None and develop_render(src, part, devv, 0, rot, quality=0.92, timeout=180) is None:
+            ok = True
+        elif helper:
             ok = _run([helper, "export", src, part, "--quality", "0.92", "--rotate", str(rot)], 180)
         elif IS_MAC:
             ok = _run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "92", src, "--out", part], 180)
@@ -393,3 +407,67 @@ def get_full(cat, cache_dir, photo_id):
         except OSError:
             pass
     return dst
+
+
+# ---- sviluppo dei RAW con Core Image (fcimg serve) ----
+# Un solo processo fcimg resta aperto e sviluppa una richiesta alla volta: tiene in memoria
+# il RAW dell'ultima foto, così muovendo un cursore non si rilegge il file dal NAS.
+_dev_proc = None
+_dev_lock = threading.Lock()
+
+
+def _dev_values(cat, photo_id, src):
+    """Regolazioni da applicare alle miniature: solo per i DNG regolati in Provinia (devp),
+    e solo se c'è chi li sviluppa. Altrimenti None (si usa l'anteprima incorporata)."""
+    if not src.lower().endswith(".dng") or not find_devhelper():
+        return None
+    r = cat.db.execute("SELECT devp FROM photos WHERE id=?", (photo_id,)).fetchone()
+    if not r or not r[0]:
+        return None
+    try:
+        s = sviluppo.read(src)
+    except (OSError, sviluppo.DevError):
+        return None
+    return {k: s[k] for k in sviluppo.KEYS}
+
+
+def find_devhelper():
+    """Chi sviluppa i RAW: fcimg sul Mac (FOTOCAT_DEVHELPER per provare altrove)."""
+    p = os.environ.get("FOTOCAT_DEVHELPER")
+    if p and os.path.isfile(p):
+        return os.path.abspath(p)
+    return find_imghelper() if IS_MAC else None
+
+
+def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90):
+    """Sviluppa `src` con le regolazioni `values` in un JPEG `dst`. Restituisce None se
+    è andata bene, altrimenti il motivo."""
+    global _dev_proc
+    helper = find_devhelper()
+    if not helper:
+        return "sviluppo non disponibile"
+    req = json.dumps({"src": src, "dst": dst, "max": int(max_px or 0), "rot": int(rot or 0),
+                      "q": quality, "v": values}) + "\n"
+    with _dev_lock:
+        for _ in range(2):                  # se il processo era morto, lo si riavvia una volta
+            p = _dev_proc
+            if p is None or p.poll() is not None:
+                cmd = [helper, "serve"] if os.access(helper, os.X_OK) else [sys.executable, helper, "serve"]
+                p = _dev_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                 stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            try:
+                p.stdin.write(req)
+                p.stdin.flush()
+                ready, _, _ = select.select([p.stdout], [], [], timeout)
+                line = p.stdout.readline() if ready else None
+            except (OSError, ValueError):
+                line = ""
+            if line is None:                # bloccato: lo si chiude
+                p.kill()
+                _dev_proc = None
+                return "sviluppo troppo lento"
+            if line:
+                line = line.strip()
+                return None if line == "ok" else line.removeprefix("errore: ")
+            _dev_proc = None
+        return "sviluppo non riuscito"

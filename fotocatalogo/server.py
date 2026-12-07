@@ -14,6 +14,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -36,6 +37,7 @@ import gestione_file  # noqa: E402
 import esporta  # noqa: E402
 import exif  # noqa: E402
 import salva  # noqa: E402
+import sviluppo  # noqa: E402
 import luoghi  # noqa: E402
 import thumbs  # noqa: E402
 
@@ -113,8 +115,11 @@ def start_quick_sync():
 
 
 # ---------------------------------------------------------------- posizioni GPS
+PENDING = "(gps_read=0 OR shot_read=0 OR (dev IS NULL AND ext='dng')) AND missing=0"
+
+
 def gps_pending():
-    return cat.db.execute("SELECT count(*) FROM photos WHERE (gps_read=0 OR shot_read=0) AND missing=0").fetchone()[0]
+    return cat.db.execute(f"SELECT count(*) FROM photos WHERE {PENDING}").fetchone()[0]
 
 
 def read_photo_data(path, ext, need_gps=True, need_shot=True):
@@ -193,10 +198,9 @@ def start_gps_job():
 
     def run(job):
         fill_places(job_cat, job)
-        rows = job_cat.db.execute("""SELECT id, ext, gps_read, shot_read FROM photos
-                                     WHERE (gps_read=0 OR shot_read=0) AND missing=0
-                                     ORDER BY capture_time DESC""").fetchall()
-        total, found, batch_g, batch_s = len(rows), 0, [], []
+        rows = job_cat.db.execute(f"""SELECT id, ext, gps_read, shot_read, dev FROM photos
+                                      WHERE {PENDING} ORDER BY capture_time DESC""").fetchall()
+        total, found, batch_g, batch_s, batch_d = len(rows), 0, [], [], []
         SC = ("cam", "lens", "focal", "focal35", "fnum", "expo", "iso")
 
         def flush():
@@ -205,12 +209,15 @@ def start_gps_job():
                     job_cat.db.executemany("UPDATE photos SET gps_lat=?, gps_lon=?, place=?, gps_read=1 WHERE id=?", batch_g)
                 if batch_s:
                     job_cat.db.executemany(f"UPDATE photos SET {', '.join(c + '=?' for c in SC)}, shot_read=1 WHERE id=?", batch_s)
+                if batch_d:
+                    job_cat.db.executemany("UPDATE photos SET dev=? WHERE id=?", batch_d)
                 job_cat.db.commit()
-            batch_g.clear(); batch_s.clear()
+            batch_g.clear(); batch_s.clear(); batch_d.clear()
         job.update(0, f"Dati delle foto: 0 / {total}", total=total)
         print(f"Dati delle foto (GPS e scatto): inizio, {total} foto da leggere", flush=True)
         n = 0
-        for n, (pid, ext, g_read, s_read) in enumerate(rows, 1):
+        for n, (pid, ext, g_read, s_read, dev) in enumerate(rows, 1):
+            need_dev = dev is None and (ext or "").lower() == "dng"
             if job.cancelled or job_cat.closed:
                 break
             thumbs.wait_viewer_idle()           # le miniature di chi guarda hanno la precedenza
@@ -218,20 +225,23 @@ def start_gps_job():
             try:
                 path = job_cat.photo_path(pid)
                 if path and os.path.exists(path):   # NAS scollegato: si riproverà la prossima volta
-                    pos, shot = read_photo_data(path, ext, need_gps=not g_read, need_shot=not s_read)
-                    if not g_read:
-                        found += bool(pos)
-                        batch_g.append((pos[0] if pos else None, pos[1] if pos else None,
-                                        (luoghi.place_name(*pos) or "") if pos else None, pid))
-                    if not s_read:
-                        batch_s.append(tuple((shot or {}).get(c) for c in SC) + (pid,))
+                    if need_dev:                    # regolazioni di Camera Raw / Provinia nel DNG
+                        batch_d.append((dev_json(sviluppo.read_summary(path)), pid))
+                    if not (g_read and s_read):
+                        pos, shot = read_photo_data(path, ext, need_gps=not g_read, need_shot=not s_read)
+                        if not g_read:
+                            found += bool(pos)
+                            batch_g.append((pos[0] if pos else None, pos[1] if pos else None,
+                                            (luoghi.place_name(*pos) or "") if pos else None, pid))
+                        if not s_read:
+                            batch_s.append(tuple((shot or {}).get(c) for c in SC) + (pid,))
             except Exception as e:  # noqa: BLE001  un file strano non deve fermare tutto
                 print(f"Dati delle foto: file saltato {path or pid}: {e!r}", flush=True)
                 if not g_read:
                     batch_g.append((None, None, None, pid))
                 if not s_read:
                     batch_s.append((None,) * len(SC) + (pid,))
-            if len(batch_g) + len(batch_s) >= 200:
+            if len(batch_g) + len(batch_s) + len(batch_d) >= 200:
                 flush()
             if n % 50 == 0 or n == total:
                 job.update(n, f"Dati delle foto: {n} / {total}")
@@ -507,6 +517,10 @@ def facets(q):
     w, a = base({"flag"})
     out["flag"] = {str(r[0] or 0): r[1] for r in db.execute(
         f"SELECT COALESCE(p.flag, 0), count(*) FROM photos p WHERE {w} GROUP BY 1", a)}
+    w, a = base({"dev"})
+    out["dev"] = {str(r[0]): r[1] for r in db.execute(
+        f"""SELECT CASE WHEN p.dev <> '' THEN 1 ELSE 0 END, count(*) FROM photos p
+            WHERE {w} AND p.ext = 'dng' GROUP BY 1""", a)}
     w, a = base({"ext"})
     by_ext = {r[0]: r[1] for r in db.execute(f"SELECT p.ext, count(*) FROM photos p WHERE {w} GROUP BY p.ext", a)}
     out["ext"] = [{"label": lab, "value": val, "n": sum(by_ext.get(e, 0) for e in val.split(","))}
@@ -568,6 +582,10 @@ def build_query(q):
     if q.get("flag"):
         where.append("p.flag = ?")
         args.append(int(q["flag"]))
+    if q.get("dev") == "1":                     # DNG con regolazioni (Provinia, Camera Raw, Lightroom)
+        where.append("p.dev <> ''")
+    elif q.get("dev") == "0":
+        where.append("p.ext = 'dng' AND COALESCE(p.dev, '') = ''")
     if q.get("ext"):
         exts = [e.strip().lower() for e in q["ext"].split(",") if e.strip()]
         where.append(f"p.ext IN ({','.join('?' * len(exts))})")
@@ -740,7 +758,7 @@ def list_photos(q):
     total = db.execute(f"SELECT count(*) FROM photos p WHERE {where}", args).fetchone()[0]
     rows = db.execute(
         f"""SELECT p.id, p.folder_id, p.filename, p.ext, p.capture_time, p.rating, p.label, p.flag,
-                   p.missing, p.added_at, p.mtime, p.rotation
+                   p.missing, p.added_at, p.mtime, p.rotation, p.dev
             FROM photos p WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         args + [limit, offset]).fetchall()
     partners = pmap if pairs else {}
@@ -751,7 +769,7 @@ def list_photos(q):
     # subito quelle pronte e chiede le altre con /api/thumbs/want
     return {"total": total, "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
-         "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r),
+         "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
          "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]),
          **({"p": partners[r["id"]]} if r["id"] in partners else {}),
          **({"s": badges[r["id"]]} if r["id"] in badges else {})} for r in rows]}
@@ -1000,6 +1018,129 @@ def registra(etichetta, fotografa, ids=(), prima=None):
     annulla.REGISTRO.aggiungi(cat, etichetta, fotografa, dove, prima)
 
 
+# ---------------------------------------------------------------- sviluppo dei DNG
+def dev_json(summary):
+    return json.dumps(summary, sort_keys=True) if summary else ""
+
+
+def _dev_path(pid):
+    p = cat.db.execute("SELECT ext, missing FROM photos WHERE id=?", (pid,)).fetchone()
+    if not p or (p["ext"] or "").lower() != "dng":
+        return None
+    path = cat.photo_path(pid)
+    return path if path and os.path.isfile(path) else None
+
+
+def develop_get(pid):
+    """Regolazioni del pannello Base lette dal DNG (il file è la fonte: le può aver cambiate
+    anche Lightroom o Camera Raw); il riassunto nel catalogo si aggiorna di conseguenza."""
+    path = _dev_path(pid)
+    if not path:
+        return {"available": False}
+    s = sviluppo.read(path)
+    d = dev_json(sviluppo.summary(s))
+    with cat.write_lock:
+        cat.db.execute("UPDATE photos SET dev=? WHERE id=? AND COALESCE(dev,'-')<>?", (d, pid, d))
+        cat.db.commit()
+    return {"available": True, "values": {k: s[k] for k in sviluppo.KEYS}, "writable": s["writable"],
+            "edited": bool(d), "render": bool(thumbs.find_devhelper())}
+
+
+def develop_render(body):
+    """Sviluppo vero (Core Image) di un DNG con le regolazioni indicate, non ancora salvate:
+    per la vista singola in modo Sviluppo. Restituisce i byte del JPEG."""
+    pid = int(body["id"])
+    path = _dev_path(pid)
+    if not path:
+        raise ValueError("Lo sviluppo è disponibile per i DNG")
+    values = {k: v for k, v in (body.get("values") or {}).items() if k in sviluppo.KEYS}
+    folder = os.path.join(THUMB_DIR, "_sviluppo")
+    os.makedirs(folder, exist_ok=True)
+    fd, out = tempfile.mkstemp(suffix=".jpg", dir=folder)
+    os.close(fd)
+    try:
+        err = thumbs.develop_render(path, out, values, int(body.get("max") or 0), cat.rotation(pid))
+        if err:
+            raise ValueError(f"Sviluppo non riuscito: {err}")
+        with open(out, "rb") as f:
+            return f.read()
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+
+
+def _dev_write(ids, values_for):
+    """Scrive le regolazioni nei DNG; `values_for(pid)` dà i valori di ciascuno."""
+    done, errors = [], []
+    for pid in ids:
+        path = _dev_path(pid)
+        if not path:
+            continue
+        name = os.path.basename(path)
+        try:
+            s, _ = sviluppo.write(path, values_for(pid))
+            st = os.stat(path)
+            with cat.write_lock:       # il file è cambiato per mano nostra: niente rilettura
+                # devp: l'anteprima incorporata nel DNG non mostra più le regolazioni, le
+                # miniature di questa foto si sviluppano dal RAW (thumbs._dev_values)
+                cat.db.execute("UPDATE photos SET dev=?, size=?, mtime=?, devp=1 WHERE id=?",
+                               (dev_json(sviluppo.summary(s)), st.st_size, st.st_mtime, pid))
+                cat.db.commit()
+            thumbs.drop_cached(THUMB_DIR, pid)
+            done.append(pid)
+        except (OSError, sviluppo.DevError, ValueError) as e:
+            errors.append([name, getattr(e, "strerror", None) or str(e)])
+    return done, errors
+
+
+def _dev_snapshot(ids):
+    """fotografa per Annulla: i valori attuali del pannello Base nei file."""
+    def fotografa():
+        stato = {}
+        for pid in ids:
+            path = _dev_path(pid)
+            if path:
+                try:
+                    s = sviluppo.read(path)
+                    stato[pid] = {k: (s[k] if k != "ConvertToGrayscale" else bool(s[k])) for k in sviluppo.KEYS}
+                except (OSError, sviluppo.DevError):
+                    pass
+
+        def rimetti():
+            _dev_write(list(stato), lambda pid: stato[pid])
+        return rimetti
+    return fotografa
+
+
+def develop_set(body):
+    """Applica regolazioni ai DNG indicati: {ids, values: {chiave: valore o null}} oppure
+    {ids, reset: true}. Le foto che non sono DNG si saltano."""
+    ids = [pid for pid in ids_of(body) if _dev_path(pid)]
+    if not ids:
+        raise ValueError("Le regolazioni si possono salvare solo nei DNG")
+    if body.get("reset"):
+        values, what = sviluppo.reset_values(), "Reimposta sviluppo"
+    else:
+        values = dict(body.get("values") or {})
+        wb = values.get("WhiteBalance")
+        if wb in sviluppo.WB_PRESETS:            # come Camera Raw: il preset dà temperatura e tinta
+            values["Temperature"], values["Tint"] = sviluppo.WB_PRESETS[wb]
+        elif ("Temperature" in values or "Tint" in values) and "WhiteBalance" not in values:
+            values["WhiteBalance"] = "Custom"
+        what = "Incolla sviluppo" if body.get("paste") else "Sviluppo"
+    registra(what if len(ids) == 1 else f"{what} ({len(ids)} foto)", _dev_snapshot(ids), ids)
+    done, errors = _dev_write(ids, lambda pid: values)
+    out = {"done": len(done), "errori": errors}
+    if done:                                     # nuove miniature: la griglia le richiede
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            f"SELECT id, added_at, mtime, rotation FROM photos WHERE id IN ({','.join('?' * len(done))})", done)}
+    if len(ids) == 1 and done:
+        out.update(develop_get(ids[0]))
+    return out
+
+
 def set_meta(body):
     ids = ids_of(body)
     what = "Etichetta" if "label" in body else "Bandierina" if "flag" in body else "Valutazione"
@@ -1072,7 +1213,7 @@ def folder_path(fid):
     return os.path.join(r["path"], r["rel_path"]) if r else None
 
 
-def open_photos(ids, how, folder=None):
+def open_photos(ids, how, folder=None, app_path=None):
     if folder:
         path = folder_path(int(folder))
         if not path or not os.path.isdir(path):
@@ -1089,9 +1230,38 @@ def open_photos(ids, how, folder=None):
         subprocess.Popen(["open", "-R", paths[0]])
     elif how == "photoshop":
         subprocess.Popen(["open", "-b", "com.adobe.Photoshop"] + paths)
+    elif how in ("app", "choose"):
+        app = app_path if how == "app" else choose_app()
+        if not app:
+            return {"paths": [], "cancelled": True}
+        if not app.rstrip("/").endswith(".app") or not os.path.isdir(app):
+            raise ValueError("App non trovata")
+        subprocess.Popen(["open", "-a", app] + paths)
     else:
         subprocess.Popen(["open"] + paths)
     return {"paths": paths}
+
+
+def choose_app():
+    """Finestra di macOS per scegliere un'app (Apri con › Altra app…)."""
+    r = subprocess.run(["osascript", "-e", 'tell application "Finder"', "-e", "activate",
+                        "-e", 'set p to POSIX path of (choose application with prompt "Apri con" as alias)',
+                        "-e", "end tell", "-e", "return p"], capture_output=True, text=True)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def open_with_apps(pid):
+    """Le app che possono aprire la foto (per il sottomenu «Apri con»)."""
+    path = cat.photo_path(pid)
+    helper = thumbs.find_imghelper()
+    if not path or not os.path.exists(path) or not helper or sys.platform != "darwin":
+        return {"apps": []}
+    try:
+        r = subprocess.run([helper, "apps", path], capture_output=True, timeout=10)
+        apps = json.loads(r.stdout or b"[]") if r.returncode == 0 else []
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        apps = []
+    return {"apps": [a for a in apps if "Provinia" not in a.get("name", "")][:25]}
 
 
 def pregenerate(scope_q):
@@ -1277,6 +1447,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(list_photos(q))
             if u.path == "/api/facets":
                 return self.send_json(facets(q))
+            if u.path == "/api/openwith":
+                return self.send_json(open_with_apps(int(q["id"])))
+            if u.path == "/api/develop":
+                return self.send_json(develop_get(int(q["id"])))
             if parts[:2] == ["api", "stacks"] and len(parts) == 3:
                 return self.send_json(stack_info(int(parts[2])))
             if parts[:2] == ["api", "photo"] and len(parts) == 3:
@@ -1354,6 +1528,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if cat is None:
                 return self.send_json({"error": "Nessun catalogo aperto", "nocatalog": True}, 409)
+            if parts[:3] == ["api", "develop", "render"]:
+                data = develop_render(body)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(data)
             res = self.post(parts, body)
             self.send_json(res if res is not None else {"ok": True})
         except Exception as e:  # noqa: BLE001
@@ -1559,6 +1741,8 @@ class Handler(BaseHTTPRequestHandler):
             return gestione_file.folder_delete(cat, fid)
         if route == "meta":
             return set_meta(body)
+        if route == "develop":
+            return develop_set(body)
         if route == "keywords":
             return edit_keywords(body)
         if route == "keywords/delete":
@@ -1591,7 +1775,7 @@ class Handler(BaseHTTPRequestHandler):
             return start_job(f"Sincronizzazione {label}",
                              lambda job: and_gps(cat.scan_root(f["root_id"], job, f["rel_path"]))).as_dict()
         if route == "open":
-            return open_photos(ids_of(body), body.get("how", "default"), body.get("folder"))
+            return open_photos(ids_of(body), body.get("how", "default"), body.get("folder"), body.get("app"))
         if route == "roots/add":
             path = os.path.expanduser(body.get("path", "").strip())
             if not os.path.isdir(path):
