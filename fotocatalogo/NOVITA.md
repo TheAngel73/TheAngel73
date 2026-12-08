@@ -17,6 +17,9 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   anche queste sull'Auto di Lightroom.
 - Con JPG e DNG accorpati, nella vista singola si sviluppa il DNG passando a lui (V): prima
   diceva sempre «Lo sviluppo è disponibile per i DNG».
+- Con più foto selezionate, il pannello a destra ha una sezione **Sviluppo**: Auto, Bilanciamento
+  auto, Incolla impostazioni e Reimposta su tutti i DNG selezionati.
+- La foto in cima al pannello informazioni si aggiorna uscendo dal modo Sviluppo.
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
   con i metadati della foto.
 

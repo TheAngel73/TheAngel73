@@ -1105,7 +1105,7 @@ async function devAuto(ids, wb = false) {
   await devFlush();
   const one = ids.length === 1 && ids[0] === DEV.id;
   const nome = wb ? "Bilanciamento automatico" : "Sviluppo automatico";
-  if (ids.length > 1) toast(`${nome} di ${ids.length.toLocaleString("it-IT")} foto: lo trovi in basso`);
+  if (ids.length > 1) toast(`${nome} dei DNG selezionati: lo trovi in basso`);
   const r = await safe(() => api("/api/develop/auto", {ids, wb}));
   if (!r) { if (one) devRenderAll(); return; }   // il menu torna a com'era
   if (r.job) return pollJobs();
@@ -1321,7 +1321,16 @@ function rateBars(r, l, f) {
   </div>`;
 }
 
+// quanti DNG ci sono nella selezione (anche i gemelli RAW delle coppie JPG + DNG): solo tra le
+// pagine già caricate, che per una selezione fatta a mano sono tutte
+function selDngCount() {
+  let n = 0;
+  for (const pg of S.pages.values()) for (const it of pg)
+    if (S.sel.has(it.id)) n += ((it.x || "").toLowerCase() === "dng") + ((it.p?.x || "").toLowerCase() === "dng");
+  return n;
+}
 function showMulti(box) {
+  const ndng = selDngCount();
   box.innerHTML = `<div class="fname">${S.sel.size.toLocaleString("it-IT")} foto selezionate</div>
     <p class="small">Le modifiche si applicano a tutte le foto selezionate.</p>
     ${rateBars(-1, undefined, 2)}
@@ -1330,6 +1339,9 @@ function showMulti(box) {
     ${S.scope.startsWith("collection:") ? `<div class="row"><button data-act="uncoll-sel">Togli dalla raccolta corrente</button></div>` : ""}
     <h4>Parole chiave</h4>
     <div class="row"><input id="kw-add" list="kw-list" placeholder="Aggiungi a tutte…"><button data-act="kw-add">＋</button></div>
+    ${ndng ? `<h4>Sviluppo <span class="n">${ndng.toLocaleString("it-IT")} DNG</span></h4>
+    <div class="row"><button data-act="dev-auto" title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati da ogni foto">Auto</button><button data-act="dev-awb" title="Temperatura e tinta calcolate da ogni foto">Bilanciamento auto</button></div>
+    <div class="row"><button data-act="dev-paste" title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla impostazioni</button><button data-act="dev-reset">Reimposta</button></div>` : ""}
     <h4>Apri</h4>
     ${actionRows(false)}`;
 }
@@ -1357,6 +1369,9 @@ $("#info").addEventListener("click", async e => {
   if (act === "new-coll-sel") return newCollection(false, ids);
   if (act === "uncoll-sel") return removeFromCurrentCollection();
   if (act === "kw-add") return addKeywords();
+  if (act === "dev-auto" || act === "dev-awb") return devAuto(ids, act === "dev-awb");
+  if (act === "dev-paste") return devPaste();
+  if (act === "dev-reset") return devReset(ids);
   if (act === "kw-open") { const r = $("#info .kw-row"); if (r) { r.hidden = false; $("#kw-add").focus(); } return; }
 });
 $("#info").addEventListener("keydown", e => { if (e.target.id === "kw-add" && e.key === "Enter") addKeywords(); });

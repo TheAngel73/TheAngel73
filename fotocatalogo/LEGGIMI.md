@@ -188,7 +188,8 @@ rimozione foschia, vividezza e saturazione.
   Invio conferma, Esc annulla, ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo.
   **Doppio clic sul nome** di un cursore: torna a zero (su Temperatura e Tinta: bilanciamento
   «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
-- **Auto** (nel pannello Sviluppo, o tasto destro › Sviluppo › **Auto** su tante foto insieme):
+- **Auto** (nel pannello Sviluppo; su tante foto insieme dal pannello a destra, sezione
+  **Sviluppo**, o dal tasto destro › Sviluppo › **Auto**):
   esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto, come
   «Auto» di Lightroom e tarato sulle sue scelte. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
   fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
@@ -200,6 +201,9 @@ rimozione foschia, vividezza e saturazione.
   che fa Lightroom). Si ritocca con i cursori Temperatura e Tinta.
 - Con **JPG e DNG accorpati** lo sviluppo vale per il DNG: nella vista singola passa al DNG
   (**V** o il pulsante JPG/DNG) e poi **D**.
+- Con **più foto selezionate** il pannello a destra ha la sezione **Sviluppo** con Auto,
+  Bilanciamento auto, Incolla impostazioni e Reimposta: valgono per tutti i DNG della selezione,
+  anche i RAW gemelli dei JPG accorpati.
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
