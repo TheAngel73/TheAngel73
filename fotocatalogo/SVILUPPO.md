@@ -340,7 +340,7 @@ però il workflow compila).
 - raccolte smart; trascinamento verso il Finder anche nel browser;
 - «Apri con» per i DNG verso app che non leggono le regolazioni `crs:` (Affinity Photo,
   Pixelmator Pro…): passare un TIFF sviluppato con le modifiche (come «Modifica in» di Lightroom);
-- sviluppo dei JPG (dopo la 1.6): crs: nell'XMP del JPEG (segmento APP1, max 64 KB; i pixel non
+- sviluppo dei JPG (per ora non serve all'utente): crs: nell'XMP del JPEG (segmento APP1, max 64 KB; i pixel non
   si toccano), render con Core Image dall'immagine già sviluppata (CIExposureAdjust ecc. invece
   del filtro RAW). Temperatura e Tinta per i JPG in Camera Raw sono relative (−100…+100), non
   in Kelvin: il pannello va adattato. L'Auto va ritarato su JPG con l'Auto di Lightroom (valori

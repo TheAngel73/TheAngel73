@@ -4,7 +4,11 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
-## 1.6 — in preparazione
+## 1.6 — dicembre 2026
+
+Lo **sviluppo automatico** dei DNG, tarato sulle scelte di Lightroom, anche su tante foto insieme;
+in più le anteprime si aggiornano quando una foto viene ritoccata in un'altra app e la griglia
+mostra quali foto sono su un NAS scollegato. I cataloghi della 1.5 si aprono senza fare nulla.
 
 **Sviluppo**
 - **Auto**: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto,
@@ -28,8 +32,8 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   nell'elenco delle cartelle) e la miniatura attenuata; tornano normali quando il NAS si ricollega.
 
 **Foto modificate in altre app**
-- Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in Photoshop) e salvata: tornando a
-  Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.
+- Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in
+  Photoshop) e salvata: tornando a Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.
 - Tasto destro › **Aggiorna anteprima** (anche nel menu Foto) per ricontrollare a mano le foto
   selezionate.
 - **Sincronizza** rinnova anche le miniature dei file cambiati, non solo di quelli nuovi.
