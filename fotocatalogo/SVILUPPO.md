@@ -184,7 +184,8 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   chiamano `render()` quando cambia.
 - **File cancellati**: la sincronizzazione rapida guarda solo la data delle cartelle, che sul NAS
   non sempre cambia. Il client manda le foto sullo schermo a `POST /api/check` (dopo `render`, al
-  massimo una volta al minuto per foto, di nuovo al `focus`); il server fa `os.path.exists` e
+  massimo una volta al minuto per foto, di nuovo al `focus` e 6 s dopo: la cache SMB del Mac può
+  mostrare ancora per qualche secondo il file appena tolto); il server fa `os.path.exists` e
   segna `missing` in un senso o nell'altro, saltando le radici non raggiungibili.
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,

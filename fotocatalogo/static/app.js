@@ -227,7 +227,12 @@ async function checkFiles() {
   render(); loadTree();                       // il conteggio di «File mancanti»
   if (S.detail && [...r.missing, ...r.back].includes(S.detail.id)) showInfo(true);
 }
-addEventListener("focus", () => { FC.seen.clear(); checkFilesSoon(); });
+// tornando alla finestra: subito e di nuovo dopo 6 s, perché il Mac ricorda per qualche secondo
+// il contenuto delle cartelle del NAS e il primo controllo può vedere ancora il file appena tolto
+addEventListener("focus", () => {
+  FC.seen.clear(); checkFilesSoon();
+  clearTimeout(FC.again); FC.again = setTimeout(() => { FC.seen.clear(); checkFiles(); }, 6000);
+});
 
 // ---------------------------------------------------------------- miniature mancanti
 // Le miniature non ancora create non si chiedono con <img>: WebKit non annulla davvero
