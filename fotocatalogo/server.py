@@ -302,6 +302,10 @@ def open_catalog(path, password=None):
         oc = catalogs.OpenCatalog(path, password)   # se la password è errata, resta aperto il precedente
         close_current()
         CURRENT, cat, THUMB_DIR = oc, oc.cat, oc.thumb_dir
+        tdir = oc.thumb_dir
+        # file salvati di nuovo da un'altra app: via miniature e anteprime vecchie
+        oc.cat.on_changed = lambda ids: [thumbs.drop_cached(tdir, pid) for pid in ids]
+        OPENED.clear()
         JOBS.clear()
         gestione_file.LAST.clear()
         catalogs.remember(path)
@@ -1269,6 +1273,28 @@ def folder_path(fid):
     return os.path.join(r["path"], r["rel_path"]) if r else None
 
 
+# Foto aperte in un'altra app (Apri, Apri con): tornando a Provinia si ricontrollano i loro file,
+# così le modifiche salvate lì (es. Photoshop) si vedono nelle miniature (refresh_photos)
+OPENED = collections.OrderedDict()
+OPENED_MAX, OPENED_TTL = 200, 12 * 3600
+
+
+def refresh_photos(body):
+    """Ricontrolla i file: {ids} o {opened: true} (le foto aperte di recente in un'altra app).
+    Restituisce le foto cambiate con il nuovo indirizzo della miniatura."""
+    if body.get("opened"):
+        limit = time.time() - OPENED_TTL
+        ids = [pid for pid, t in OPENED.items() if t >= limit]
+    else:
+        ids = ids_of(body)
+    changed = cat.refresh_files(ids) if ids else []
+    out = {"checked": len(ids), "changed": changed, "versions": {}}
+    if changed:
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            f"SELECT id, added_at, mtime, rotation FROM photos WHERE id IN ({','.join('?' * len(changed))})", changed)}
+    return out
+
+
 def open_photos(ids, how, folder=None, app_path=None):
     if folder:
         path = folder_path(int(folder))
@@ -1280,6 +1306,12 @@ def open_photos(ids, how, folder=None, app_path=None):
     paths = [p for p in (cat.photo_path(i) for i in ids[:50]) if p and os.path.exists(p)]
     if not paths:
         raise ValueError("File non trovato: il NAS è collegato?")
+    if how != "finder":
+        for pid in ids[:50]:
+            OPENED.pop(pid, None)
+            OPENED[pid] = time.time()
+        while len(OPENED) > OPENED_MAX:
+            OPENED.popitem(last=False)
     if sys.platform != "darwin":
         return {"paths": paths}
     if how == "finder":
@@ -1799,6 +1831,8 @@ class Handler(BaseHTTPRequestHandler):
             return set_meta(body)
         if route == "develop/auto":
             return develop_auto(body)
+        if route == "refresh":
+            return refresh_photos(body)
         if route == "develop":
             return develop_set(body)
         if route == "keywords":

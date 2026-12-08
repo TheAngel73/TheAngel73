@@ -21,6 +21,8 @@ catalogazione.
   parole chiave, etichette e bandierine, e **esportazione verso Lightroom**
 - **Apri** (⌘E, con l'app predefinita del Mac), tasto destro › **Apri con** (le app che aprono quel
   tipo di file, o **Altra app…**; dal menu Foto › **Apri con…**) e **Mostra nel Finder** (⌘R)
+- Foto ritoccate in un'altra app (Photoshop…) e salvate: tornando a Provinia la miniatura si
+  aggiorna da sola; a mano, tasto destro › **Aggiorna anteprima** (anche dal menu Foto)
 - Miniature di JPEG, PSD, TIFF, HEIC e RAW (NEF, CR2/CR3, ARW, RAF, DNG…) generate da macOS
 - Pensato per grandi archivi (oltre 170 000 foto): la griglia carica solo ciò che vedi
 
@@ -341,6 +343,14 @@ le foto aggiunte (anche in cartelle nuove), quelle cancellate o spostate (segnat
 La prima volta non ha date di riferimento, quindi controlla tutte le cartelle e può
 richiedere qualche minuto. Le volte successive bastano pochi secondi. Se il NAS non è
 collegato, non tocca nulla.
+
+**File modificati in un'altra app.** Se apri una foto con **Apri** o **Apri con** (per esempio in
+Photoshop), la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
+aggiornano da sole (Provinia ricontrolla data e dimensione delle foto aperte nelle ultime ore).
+Per le foto modificate in altro modo: selezionale e tasto destro › **Aggiorna anteprima** (o
+menu Foto › Aggiorna anteprima); anche **Sincronizza** sulla cartella rinnova le foto cambiate.
+La sincronizzazione rapida invece guarda solo le cartelle, e un file salvato al suo posto può
+sfuggirle.
 
 ## Miniature
 

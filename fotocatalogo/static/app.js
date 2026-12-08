@@ -1969,6 +1969,32 @@ async function enterStack(sid) {
   S.stackView = d; setScope("stack:" + sid);
 }
 const openWith = how => needSel(() => safe(() => api("/api/open", {ids: shownIds(), how})));
+// File modificati in un'altra app (es. ritoccati in Photoshop e salvati): il server ricontrolla
+// data e dimensione; quelli cambiati hanno miniature e anteprime nuove. Automatico, tornando a
+// Provinia, per le foto aperte con Apri / Apri con; a mano con «Aggiorna anteprima».
+async function refreshPhotos(body, quiet) {
+  const r = await (quiet ? api("/api/refresh", body).catch(() => null) : safe(() => api("/api/refresh", body)));
+  if (!r) return;
+  if (!r.changed.length) { if (!quiet) toast(r.checked === 1 ? "La foto non è cambiata" : "Nessuna foto cambiata"); return; }
+  for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+  for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+  render();
+  if (S.detail && r.versions[S.detail.id]) showInfo(true); else infoPrevRefresh(r.versions);
+  if (!$("#loupe").hidden && r.versions[L.id] && !DEV.mode) {
+    const it = itemAt(loupeIdx);
+    if (it && L.id === it.id) openLoupe(loupeIdx); else if (it && L.raw) openLoupe(loupeIdx, pairAlt(it));
+  }
+  const n = r.changed.length;
+  toast(n === 1 ? "Anteprima aggiornata: il file è cambiato" : `Anteprime aggiornate: ${n.toLocaleString("it-IT")} file cambiati`);
+}
+let refreshTimer = null;
+function refreshOpenedSoon() {
+  clearTimeout(refreshTimer);
+  // subito e di nuovo dopo qualche secondo (sul NAS la data del file può arrivare in ritardo)
+  refreshTimer = setTimeout(() => { refreshPhotos({opened: true}, true); refreshTimer = setTimeout(() => refreshPhotos({opened: true}, true), 4000); }, 300);
+}
+window.addEventListener("focus", refreshOpenedSoon);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshOpenedSoon(); });
 
 const COMMANDS = {
   addFolder: addFolderDialog, importLr: importLrDialog, exportLr: exportLrDialog, relocate: relocateDialog, help: helpDialog,
@@ -1989,6 +2015,7 @@ const COMMANDS = {
   find: () => $("#search").focus(),
   open: openWith("default"), openWithOther: openWith("choose"),
   photoshop: openWith("photoshop"), finder: openWith("finder"), openDefault: openWith("default"),
+  refreshPreview: needSel(() => refreshPhotos({ids: selIds()}, false)),
   loupe: needSel(() => { if (S.cursor >= 0) openLoupe(S.cursor); }),
   addToColl: needSel(() => pickCollection(selIds())),
   removeFromColl: () => removeFromCurrentCollection(),
@@ -2191,6 +2218,7 @@ async function photoMenu() {
     {label: "Apri con", sub: [...apps.map(a => ({label: a.name + (a.default ? " (predefinita)" : ""), run: () => openApp(a.path)})),
       "-", {label: "Altra app…", run: COMMANDS.openWithOther}]},
     {label: "Mostra nel Finder", key: "⌘R", run: COMMANDS.finder},
+    {label: one ? "Aggiorna anteprima" : `Aggiorna anteprime (${n.toLocaleString("it-IT")} foto)`, run: COMMANDS.refreshPreview},
     one && $("#loupe").hidden && {label: "Vista ingrandita", key: "Spazio", run: COMMANDS.loupe},
     "-",
     {label: `Aggiungi ${what} a una raccolta…`, key: "C", run: COMMANDS.addToColl},

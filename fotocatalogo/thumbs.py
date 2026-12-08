@@ -115,6 +115,8 @@ def thumb_file(cache_dir, photo_id, size, rot=0):
 
 def drop_cached(cache_dir, photo_id):
     """Cancella tutte le copie in cache di una foto (miniature, anteprime, ruotate, piena risoluzione)."""
+    for k in [k for k in _failed if k[0] == photo_id]:   # file cambiato: si può riprovare
+        _failed.discard(k)
     folder = os.path.dirname(thumb_file(cache_dir, photo_id, "m"))
     for f in glob.glob(os.path.join(folder, f"{photo_id}_*.jpg")) + \
             glob.glob(os.path.join(cache_dir, "_piena_risoluzione", f"{photo_id}.jpg")) + \

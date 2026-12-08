@@ -23,6 +23,13 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
   con i metadati della foto.
 
+**Foto modificate in altre app**
+- Una foto aperta con Apri / Apri con, ritoccata (per esempio in Photoshop) e salvata: tornando a
+  Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.
+- Tasto destro › **Aggiorna anteprima** (anche nel menu Foto) per ricontrollare a mano le foto
+  selezionate.
+- **Sincronizza** rinnova anche le miniature dei file cambiati, non solo di quelli nuovi.
+
 ## 1.5 — dicembre 2026
 
 Una versione dedicata allo **sviluppo dei DNG**: i cursori del pannello Base di Camera Raw

@@ -178,6 +178,14 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   gli id sullo schermo, che sostituiscono la coda prioritaria). **Motivo**: WebKit non annulla le
   immagini che spariscono dalla pagina, e quelle della vista precedente restavano in coda.
   Miniature impossibili («non disponibili» per 5 min, `_unavailable`) non fermano più nulla.
+- **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
+  quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
+  collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa
+  rilettura in `_apply_changes`: dimensione, data, metadati, `dev`). `open_photos` ricorda le foto
+  aperte in altre app (`OPENED`, 12 h); il client, quando la finestra torna in primo piano
+  (`focus`/`visibilitychange`), chiede `POST /api/refresh {opened: true}` subito e dopo 4 s (sul
+  NAS la data arriva in ritardo); «Aggiorna anteprima» manda `{ids}`. La sincronizzazione rapida
+  guarda la data delle cartelle: un file sovrascritto al suo posto può non cambiarla.
 - **Rotazione**: solo nel catalogo, applicata a miniature ed esportazioni; il file non cambia.
 - **Coppie JPG + RAW** (DNG + JPG ritoccato con lo stesso nome nella stessa cartella): con `pairs=1`
   `pair_map` legge **in un passaggio** JPG e RAW della vista e li abbina in Python; i RAW abbinati si
