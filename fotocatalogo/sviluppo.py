@@ -31,7 +31,7 @@ BASE = {
 # bilanciamento del bianco: i valori predefiniti di Camera Raw per i RAW
 WB_PRESETS = {"Daylight": (5500, 10), "Cloudy": (6500, 10), "Shade": (7500, 10),
               "Tungsten": (2850, 0), "Fluorescent": (3800, 21), "Flash": (5500, 0)}
-WB_NAMES = ("As Shot", "Custom") + tuple(WB_PRESETS)
+WB_NAMES = ("As Shot", "Auto", "Custom") + tuple(WB_PRESETS)
 KEYS = ("WhiteBalance",) + tuple(BASE) + ("ConvertToGrayscale",)
 
 
@@ -429,3 +429,132 @@ def reset_values():
     v = {k: d for k, (_, _, _, d) in BASE.items()}
     v.update({"WhiteBalance": "As Shot", "ConvertToGrayscale": False})
     return v
+
+
+# ---------------------------------------------------------------- sviluppo automatico
+# Dalle misure di uno sviluppo neutro (fcimg serve, cmd «stats»: istogramma della luminanza in
+# sRGB e saturazione media) calcola esposizione, contrasto, luci, ombre, bianchi, neri e
+# vividezza, come fa «Auto» di Camera Raw. Pensato anche per il palco: l'esposizione si regola
+# sulle parti illuminate (il fondo nero non conta), le luci si recuperano quanto serve a non
+# bruciare i soggetti, le ombre si aprono in proporzione a quanto della foto resta scuro.
+# Bilanciamento del bianco, texture, chiarezza e foschia non si toccano.
+# I coefficienti (AUTO) si tarano confrontando con Lightroom: strumenti/taratura_auto.py.
+AUTO = {
+    # tarati sull'Auto di Lightroom (versione di processo 15.4) di 231 foto di un saggio e 29
+    # di natura (paesaggi, animali, drone), queste pesate 4 volte (strumenti/taratura_auto.py).
+    # Contrasto e vividezza di LR non seguono nulla di misurabile: meglio il loro valore
+    # tipico (gain 0) che una formula.
+    "hi_ref": 0.99,          # l'esposizione guarda le parti più illuminate…
+    "hi_target": 0.89,       # …(luminanza lineare a cui portare il 99° percentile)
+    "hi_weight": 0.38,       # …e la luminosità media delle parti non scure
+    "dark_skip": 0.08,       # quota più scura della foto ignorata per la luminosità media
+    "key_target": 0.147,
+    "exp_min": -3.0, "exp_max": 4.0,
+    "knee": 0.34, "knee_slope": 0.35,   # oltre il ginocchio la correzione è smorzata
+    "clip_stops": 2.0,       # al massimo tanti stop sopra il bianco per il 99° percentile
+    "hi_base": 88, "hi_per_stop": 10.5, "hi_per_ev": 30, "hi_max": 60,
+    "sh_frac": 73, "sh_kick": 13.4, "sh_max": 58, "sh_dark": 0.14,
+    "wh_base": 9, "wh_gain": 15, "wh_target": 0.89,
+    "bl_base": 12.4, "bl_gain": 110,
+    "co_base": 5.5, "co_target": 0.8, "co_gain": 0,
+    "vib_base": 15, "vib_sat": 0.25, "vib_gain": 0,
+}
+
+
+def _lin(v):
+    v = v / 255.0
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(x):
+    x = max(0.0, min(1.0, x))
+    return 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
+
+
+def auto_values(stats, current=None):
+    """Valori del pannello Base calcolati dalle misure; `current` (le regolazioni attuali) dà
+    ciò che l'automatico non tocca. Restituisce solo le chiavi da scrivere."""
+    import math
+    a = AUTO
+    hist = stats["hist"]
+    n = float(sum(hist)) or 1.0
+    lin = [_lin(v) for v in range(256)]
+
+    def pct(p):                      # luminanza lineare al percentile p (0-1)
+        c = 0
+        for v, k in enumerate(hist):
+            c += k
+            if c >= p * n:
+                return lin[v]
+        return lin[255]
+
+    # esposizione: soprattutto le parti più illuminate (il fondo nero del palco non deve
+    # schiarire la foto), un po' la media logaritmica delle parti non scure
+    skip, acc, tot, c = a["dark_skip"] * n, 0.0, 0.0, 0.0
+    for v, k in enumerate(hist):
+        if not k:
+            continue
+        take = k if c >= skip else max(0.0, c + k - skip)
+        c += k
+        if take:
+            acc += take * math.log(max(lin[v], 1e-4))
+            tot += take
+    key = math.exp(acc / tot) if tot else 0.18
+    e_key = math.log2(a["key_target"] / max(key, 1e-4))
+    e_hi = math.log2(a["hi_target"] / max(pct(a["hi_ref"]), 1e-4))
+    e = a["hi_weight"] * e_hi + (1 - a["hi_weight"]) * e_key
+    if e > a["knee"]:                # come Lightroom: le foto molto scure si schiariscono meno
+        e = a["knee"] + (e - a["knee"]) * a["knee_slope"]
+    p99 = pct(0.99)
+    if p99 > 0:
+        e = min(e, math.log2(2 ** a["clip_stops"] / p99))        # non bruciare troppo
+    e = max(a["exp_min"], min(a["exp_max"], e))
+    g = 2 ** e
+
+    # luci: quanto le parti più chiare finiscono sopra il bianco
+    over = math.log2(max(pct(0.995) * g, 1e-4))                 # stop sopra il bianco
+    over = max(over, -2.0)
+    hi = -max(0, min(a["hi_max"], round(a["hi_base"] + a["hi_per_stop"] * over + a["hi_per_ev"] * max(e, 0))))
+
+    # ombre: la parte della foto che resta scura
+    dark = sum(k for v, k in enumerate(hist) if lin[v] * g < a["sh_dark"]) / n
+    sh = max(0, min(a["sh_max"], round(a["sh_frac"] * dark + a["sh_kick"] * min(1.0, dark * 10))))
+
+    # bianchi e neri: gli estremi
+    wh = max(-20, min(40, round(a["wh_base"] + a["wh_gain"] * (a["wh_target"] - _srgb(pct(0.998) * g)))))
+    bl = -max(0, min(40, round(a["bl_base"] + a["bl_gain"] * _srgb(pct(0.005) * g))))
+
+    # contrasto: poco, in base a quanto sono distanti i toni
+    spread = _srgb(pct(0.9) * g) - _srgb(pct(0.1) * g)
+    co = max(-15, min(20, round(a["co_base"] + (a["co_target"] - spread) * a["co_gain"])))
+
+    gray = bool((current or {}).get("ConvertToGrayscale"))
+    vib = 0 if gray else max(0, min(30, round(a["vib_base"] + (a["vib_sat"] - stats.get("sat", 0.25)) * a["vib_gain"])))
+    return {"Exposure2012": round(e * 20) / 20, "Contrast2012": co, "Highlights2012": hi,
+            "Shadows2012": sh, "Whites2012": wh, "Blacks2012": bl, "Vibrance": vib}
+
+
+# Bilanciamento del bianco automatico (voce «Auto» del menu Bilanciamento, come in Camera Raw).
+# fcimg (cmd «awb») cerca temperatura e tinta che rendono neutra la media della foto; qui si
+# decide quanto avvicinarsi partendo da «Come scattato» (in mired, la scala in cui la
+# temperatura si percepisce uniforme) e si applicano i limiti che usa Lightroom. Tarato su
+# 231 foto di un saggio con il bilanciamento «Auto» di Lightroom (dicembre 2026): LR non va
+# mai sotto 2850 K (il Tungsteno: 96 foto su 231 lì) né fuori da 0…+30 di tinta, a passi
+# di 50 K (anche le 29 foto di natura: 8 al massimo di 7500 K). LR resta un po' più caldo
+# della media neutra («warm», in mired: di giorno +600-1000 K). Differenza da LR: palco mediana
+# ~5 mired (±50 K a 3000 K), natura ~1 mired; tinta ±2 al palco, ±6 in natura.
+AUTO_WB = {"strength": 0.75, "warm": 20, "temp_min": 2850, "temp_max": 7500, "tint_min": 0,
+           "tint_max": 30, "temp_step": 50}
+
+
+def auto_wb(awb):
+    """Valori da scrivere per il bilanciamento automatico, dalle misure di fcimg."""
+    a = AUTO_WB
+    t0, n0 = awb["asShot"]
+    t1, n1 = awb["auto"]
+    m0, m1 = 1e6 / max(t0, 1000), 1e6 / max(t1, 1000)
+    temp = 1e6 / max(20.0, m0 + (m1 - m0) * a["strength"] - a["warm"])   # LR tiene un po' di calore
+    temp = max(a["temp_min"], min(a["temp_max"], temp))
+    tint = max(a["tint_min"], min(a["tint_max"], n0 + (n1 - n0) * a["strength"]))
+    return {"WhiteBalance": "Auto", "Temperature": int(round(temp / a["temp_step"]) * a["temp_step"]),
+            "Tint": int(round(tint))}

@@ -189,7 +189,7 @@ function render() {
     const it = itemAt(i);
     if (!it) loadPage(Math.floor(i / PAGE));
     let el = cells.get(i);
-    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}` : "?";
+    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}|${rootOff(it.rt)}` : "?";
     if (!el || el._key !== key) {
       if (el) el.remove();
       el = makeCell(it, i); el._key = key;
@@ -202,8 +202,37 @@ function render() {
   const ahead = Math.floor(Math.min(S.total - 1, i1 + S.cols * 12) / PAGE);
   if (S.total && !S.pages.has(ahead)) loadPage(ahead);
   wantThumbs();
+  checkFilesSoon();
   if (L.id != null) loupeAttrs();
 }
+// File cancellati (o tornati) sul NAS: si controllano le foto sullo schermo, al massimo una volta
+// al minuto ciascuna e di nuovo tornando alla finestra (es. dopo averne cancellata una nel Finder).
+// Le foto di un NAS scollegato non si toccano: hanno già il loro pallino.
+const FC = {timer: null, seen: new Map()};
+function checkFilesSoon() { clearTimeout(FC.timer); FC.timer = setTimeout(checkFiles, 1500); }
+async function checkFiles() {
+  if (document.hidden || !CAT) return;
+  const now = Date.now(), ids = [];
+  for (const [i] of cells) {
+    const it = itemAt(i);
+    if (!it || rootOff(it.rt) || (FC.seen.get(it.id) || 0) > now - 60000) continue;
+    FC.seen.set(it.id, now); ids.push(it.id);
+  }
+  if (FC.seen.size > 5000) FC.seen.clear();
+  if (!ids.length) return;
+  const r = await api("/api/check", {ids}).catch(() => null);
+  if (!r || !(r.missing.length || r.back.length)) return;
+  if (r.missing.length) patchItems(r.missing, {m: 1});
+  if (r.back.length) patchItems(r.back, {m: 0});
+  render(); loadTree();                       // il conteggio di «File mancanti»
+  if (S.detail && [...r.missing, ...r.back].includes(S.detail.id)) showInfo(true);
+}
+// tornando alla finestra: subito e di nuovo dopo 6 s, perché il Mac ricorda per qualche secondo
+// il contenuto delle cartelle del NAS e il primo controllo può vedere ancora il file appena tolto
+addEventListener("focus", () => {
+  FC.seen.clear(); checkFilesSoon();
+  clearTimeout(FC.again); FC.again = setTimeout(() => { FC.seen.clear(); checkFiles(); }, 6000);
+});
 
 // ---------------------------------------------------------------- miniature mancanti
 // Le miniature non ancora create non si chiedono con <img>: WebKit non annulla davvero
@@ -269,6 +298,9 @@ const splitName = n => { const k = n.lastIndexOf("."); return k > 0 ? [n.slice(0
 const capName = n => `<span class="fn" title="${esc(n)}">${esc(splitName(n)[0])}</span>`;
 const capExt = n => { const x = splitName(n)[1]; return x ? `<span class="ext">${esc(x.toUpperCase())}</span>` : ""; };
 
+// foto su una cartella principale non raggiungibile (NAS scollegato): pallino rosso come
+// nell'elenco delle cartelle; checkRoots ridisegna quando lo stato cambia
+const rootOff = rid => !!(rid && S.tree && S.tree.roots.some(r => r.id === rid && !r.online));
 function makeCell(it, i) {
   const el = document.createElement("div");
   el.className = "cell"; el.dataset.i = i;
@@ -276,12 +308,15 @@ function makeCell(it, i) {
   el.draggable = true;
   if (it.f === -1) { el.classList.add("rejected"); el.title = "Scartata"; }
   if (it.l) el.classList.add("lab", "lab-" + it.l);
+  const off = rootOff(it.rt);
+  if (off) el.classList.add("offline");
+  if (it.m) el.classList.add("missing");
   // triangolino: blu per le pile, viola per JPG + RAW con lo stesso nome, altrimenti il formato
   const ft = it.s ? ["stack", `Pila di ${it.s.n} foto`] : it.p ? ["pair", `${(it.x || "").toUpperCase()} + ${it.p.x.toUpperCase()} con lo stesso nome`] : fileType(it.x);
   const pending = it.th === 0 && !it.m;          // miniatura in preparazione (vedi wantThumbs)
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
-    <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : ""}</div>
+    <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
     ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
@@ -443,6 +478,7 @@ function toggleExpand(key) {
 async function loadTree() {
   S.tree = await api("/api/tree");
   renderSidebar();
+  render();                         // i pallini delle foto su un NAS scollegato
 }
 
 function setScope(scope) {
@@ -817,7 +853,7 @@ const DEV_ROWS = [
   ["Highlights2012", "Luci"], ["Shadows2012", "Ombre"], ["Whites2012", "Bianchi"], ["Blacks2012", "Neri"], "-",
   ["Texture", "Texture"], ["Clarity2012", "Chiarezza"], ["Dehaze", "Rimozione foschia"], "-",
   ["Vibrance", "Vividezza"], ["Saturation", "Saturazione"]];
-const DEV_WB = [["As Shot", "Come scattato"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
+const DEV_WB = [["As Shot", "Come scattato"], ["Auto", "Auto"], ["Daylight", "Luce diurna"], ["Cloudy", "Nuvoloso"], ["Shade", "Ombra"],
   ["Tungsten", "Tungsteno"], ["Fluorescent", "Fluorescente"], ["Flash", "Flash"], ["Custom", "Personale"]];
 const DEV = {id: null, v: null, open: false};
 try { DEV.open = localStorage.getItem("devAperto") === "1"; } catch (e) { /* senza memoria del browser */ }   // chiusa di default
@@ -864,7 +900,7 @@ function renderDev(el) {
       <div class="dv-seg"><button class="${v.ConvertToGrayscale ? "" : "on"}" data-dv-gray="0">Colore</button><button class="${v.ConvertToGrayscale ? "on" : ""}" data-dv-gray="1">Bianco e nero</button></div>
       <div class="dv-wb"><span>Bilanciamento</span><select data-dv-wb>${DEV_WB.map(([k, t]) => `<option value="${k}"${v.WhiteBalance === k ? " selected" : ""}>${t}</option>`).join("")}${DEV_WB.some(([k]) => k === v.WhiteBalance) ? "" : `<option selected>${esc(v.WhiteBalance)}</option>`}</select></div>
       ${DEV_ROWS.map(r => r === "-" ? `<div class="dv-sep"></div>` : slider(r)).join("")}
-      <div class="dv-foot"><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
+      <div class="dv-foot"><button class="dv-auto" data-dv-auto title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto"${DEV.writable && DEV.render ? "" : " disabled"}>Auto</button><button data-dv-reset${edited ? "" : " disabled"}>Reimposta</button><button data-dv-copy title="⇧⌘C">Copia</button><button data-dv-paste title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla</button></div>
       <div class="dv-note">${DEV.writable ? fixed ? (DEV.render ? "Salvate nel DNG pochi secondi dopo l'ultima modifica. Lo sviluppo è di macOS (Core Image): simile a Camera Raw, non identico." : "Salvate nel DNG pochi secondi dopo l'ultima modifica. L'anteprima è approssimata: lo sviluppo vero c'è solo nell'app per Mac.") : "Salvate nel DNG pochi secondi dopo l'ultima modifica: le ritrovi in Camera Raw e Lightroom. Per vederle in grande: doppio clic sulla foto, poi D." : "Questo DNG non ha la sezione XMP: riconvertilo con Adobe DNG Converter per poterlo regolare."}</div>
     </div>` : ""}`;
 }
@@ -882,13 +918,12 @@ function devSet(id, r) {
 // Modo Sviluppo nella vista singola: la foto grande e i cursori a destra (D per entrare e uscire)
 function devMode(on) {
   if (on === !!DEV.mode) return;
-  const it = itemAt(loupeIdx);
-  if (on && (!it || (it.x || "").toLowerCase() !== "dng")) return toast("Lo sviluppo è disponibile per i DNG");
+  if (on && !L.devId) return toast("Lo sviluppo è disponibile per i DNG");
   DEV.mode = on;
   $("#loupe").classList.toggle("dev-mode", on);
   $("#loupe-dev").hidden = !on;
   $("#loupe-devbtn").classList.toggle("on", on);
-  if (on) devLoupeLoad(it.id); else { devFlush(); DEV.fx = false; loupeFilter(); }
+  if (on) devLoupeLoad(L.devId); else { devFlush(); DEV.fx = false; loupeFilter(); }
   loupeLayout();
 }
 async function devLoupeLoad(id, keep = false) {
@@ -964,6 +999,13 @@ function devPreview() {
   if (tgt === "loupe") DEV.fx = fx; else DEV.ifx = fx;
   devApplyFx();
 }
+// la foto in cima al pannello informazioni dopo un salvataggio: nuova miniatura (se non sta già
+// mostrando lo sviluppo dal vivo, un'immagine blob: più grande)
+function infoPrevRefresh(versions) {
+  const id = S.detail && S.detail.id, im = $("#info .prev img");
+  if (!id || !im || (versions && versions[id] == null) || im.src.startsWith("blob:")) return;
+  im.src = thumbURL(id);
+}
 async function devSave(values, ids = [DEV.id], extra = {}) {
   const r = await safe(() => api("/api/develop", {ids, values, ...extra}));
   if (!r) { if (DEV.id) refreshDev(); return; }
@@ -971,6 +1013,7 @@ async function devSave(values, ids = [DEV.id], extra = {}) {
   if (r.versions) {                              // miniature sviluppate di nuovo: nuovo indirizzo
     for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
     for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+    infoPrevRefresh(r.versions);
   }
   if (r.values && ids.length === 1 && ids[0] === DEV.id) {
     const v = DS.id === DEV.id && DS.values ? {...r.values, ...DS.values} : r.values;
@@ -1091,10 +1134,31 @@ async function devPaste() {
   const r = await devSave(DEVCLIP, ids, {paste: true});
   if (r) { toast(`Impostazioni incollate in ${r.done.toLocaleString("it-IT")} DNG`); refreshDev(); }
 }
+// «Auto»: i valori li calcola il server dallo sviluppo neutro della foto (sviluppo.auto_values);
+// per tante foto è un lavoro in background
+// wb: bilanciamento del bianco automatico (voce «Auto» del menu Bilanciamento) invece dei toni
+async function devAuto(ids, wb = false) {
+  await devFlush();
+  const one = ids.length === 1 && ids[0] === DEV.id;
+  const nome = wb ? "Bilanciamento automatico" : "Sviluppo automatico";
+  if (ids.length > 1) toast(`${nome} dei DNG selezionati: lo trovi in basso`);
+  const r = await safe(() => api("/api/develop/auto", {ids, wb}));
+  if (!r) { if (one) devRenderAll(); return; }   // il menu torna a com'era
+  if (r.job) return pollJobs();
+  if (r.versions) {
+    for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+    for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) { it.v = r.versions[it.id]; it.d = r.edited ? 1 : undefined; }
+    infoPrevRefresh(r.versions);
+  }
+  if (one && r.values) { DEV.v = r.values; devRenderAll(); devRender(); }
+  render();
+  if (!one) refreshDev();
+  toast(`${nome} applicato (⌘Z per annullare)`);
+}
 async function devReset(ids) {
   await devFlush();
   const r = await safe(() => api("/api/develop", {ids, reset: true}));
-  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); }
+  if (r) { toast(ids.length > 1 ? `Sviluppo reimpostato in ${r.done} DNG` : "Sviluppo reimpostato"); await reload(true); refreshDev(); infoPrevRefresh(); }
 }
 document.addEventListener("input", e => {
   const inp = e.target.closest(".devcard input[type=range]"); if (!inp) return;
@@ -1109,7 +1173,7 @@ document.addEventListener("change", e => {
   const inp = e.target.closest(".devcard input[type=range]");
   if (inp) { const k = inp.closest(".dv-row").dataset.k; inp.blur(); return devChange({[k]: devFromSlider(k, inp.value)}); }
   const wb = e.target.closest("[data-dv-wb]");
-  if (wb) { wb.blur(); devChange({WhiteBalance: wb.value}); }
+  if (wb) { wb.blur(); if (wb.value === "Auto") devAuto([DEV.id], true); else devChange({WhiteBalance: wb.value}); }
 });
 $("#loupe-devbtn").onclick = () => devMode(!DEV.mode);
 document.addEventListener("dblclick", e => {
@@ -1173,6 +1237,7 @@ document.addEventListener("click", e => {
   }
   const g = e.target.closest("[data-dv-gray]");
   if (g) { const on = g.dataset.dvGray === "1"; if (on !== !!DEV.v.ConvertToGrayscale) devChange({ConvertToGrayscale: on}); return; }
+  if (e.target.closest("[data-dv-auto]")) return devAuto([DEV.id]);
   if (e.target.closest("[data-dv-reset]")) return devReset([DEV.id]);
   if (e.target.closest("[data-dv-copy]")) return devCopy();
   if (e.target.closest("[data-dv-paste]")) return devPaste();
@@ -1292,7 +1357,16 @@ function rateBars(r, l, f) {
   </div>`;
 }
 
+// quanti DNG ci sono nella selezione (anche i gemelli RAW delle coppie JPG + DNG): solo tra le
+// pagine già caricate, che per una selezione fatta a mano sono tutte
+function selDngCount() {
+  let n = 0;
+  for (const pg of S.pages.values()) for (const it of pg)
+    if (S.sel.has(it.id)) n += ((it.x || "").toLowerCase() === "dng") + ((it.p?.x || "").toLowerCase() === "dng");
+  return n;
+}
 function showMulti(box) {
+  const ndng = selDngCount();
   box.innerHTML = `<div class="fname">${S.sel.size.toLocaleString("it-IT")} foto selezionate</div>
     <p class="small">Le modifiche si applicano a tutte le foto selezionate.</p>
     ${rateBars(-1, undefined, 2)}
@@ -1301,6 +1375,9 @@ function showMulti(box) {
     ${S.scope.startsWith("collection:") ? `<div class="row"><button data-act="uncoll-sel">Togli dalla raccolta corrente</button></div>` : ""}
     <h4>Parole chiave</h4>
     <div class="row"><input id="kw-add" list="kw-list" placeholder="Aggiungi a tutte…"><button data-act="kw-add">＋</button></div>
+    ${ndng ? `<h4>Sviluppo <span class="n">${ndng.toLocaleString("it-IT")} DNG</span></h4>
+    <div class="row"><button data-act="dev-auto" title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati da ogni foto">Auto</button><button data-act="dev-awb" title="Temperatura e tinta calcolate da ogni foto">Bilanciamento auto</button></div>
+    <div class="row"><button data-act="dev-paste" title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla impostazioni</button><button data-act="dev-reset">Reimposta</button></div>` : ""}
     <h4>Apri</h4>
     ${actionRows(false)}`;
 }
@@ -1328,6 +1405,9 @@ $("#info").addEventListener("click", async e => {
   if (act === "new-coll-sel") return newCollection(false, ids);
   if (act === "uncoll-sel") return removeFromCurrentCollection();
   if (act === "kw-add") return addKeywords();
+  if (act === "dev-auto" || act === "dev-awb") return devAuto(ids, act === "dev-awb");
+  if (act === "dev-paste") return devPaste();
+  if (act === "dev-reset") return devReset(ids);
   if (act === "kw-open") { const r = $("#info .kw-row"); if (r) { r.hidden = false; $("#kw-add").focus(); } return; }
 });
 $("#info").addEventListener("keydown", e => { if (e.target.id === "kw-add" && e.key === "Enter") addKeywords(); });
@@ -1360,9 +1440,12 @@ function openLoupe(i, alt = null) {
   if (it.p) pb.innerHTML = `<span class="${raw ? "" : "on"}">${esc(it.x.toUpperCase())}</span><span class="${raw ? "on" : ""}">${esc(it.p.x.toUpperCase())}</span>`;
   L.raw = raw;
   loupeStackRow(it, showId);
-  const dng = (it.x || "").toLowerCase() === "dng" && !it.m;
+  // si sviluppa la foto mostrata: anche il DNG gemello di un JPG o un componente della pila
+  const showX = alt ? (/\.([^.]+)$/.exec(alt.n) || [])[1] || "" : it.x || "";
+  const dng = showX.toLowerCase() === "dng" && !(showId === it.id && it.m);
+  L.devId = dng ? showId : null;
   $("#loupe-devbtn").hidden = !dng;
-  if (DEV.mode) devLoupeLoad(dng ? it.id : null);
+  if (DEV.mode) devLoupeLoad(L.devId);
   Object.assign(L, {i, id: showId, z: 1, tx: 0, ty: 0, natW: 0, full: "no", dev: false, video: isVideo(it.x)});
   stopVideo();
   limg.hidden = L.video;
@@ -1922,6 +2005,32 @@ async function enterStack(sid) {
   S.stackView = d; setScope("stack:" + sid);
 }
 const openWith = how => needSel(() => safe(() => api("/api/open", {ids: shownIds(), how})));
+// File modificati in un'altra app (es. ritoccati in Photoshop e salvati): il server ricontrolla
+// data e dimensione; quelli cambiati hanno miniature e anteprime nuove. Automatico, tornando a
+// Provinia, per le foto aperte con Apri / Apri con; a mano con «Aggiorna anteprima».
+async function refreshPhotos(body, quiet) {
+  const r = await (quiet ? api("/api/refresh", body).catch(() => null) : safe(() => api("/api/refresh", body)));
+  if (!r) return;
+  if (!r.changed.length) { if (!quiet) toast(r.checked === 1 ? "La foto non è cambiata" : "Nessuna foto cambiata"); return; }
+  for (const [id, v] of Object.entries(r.versions)) VERS.set(+id, v);
+  for (const pg of S.pages.values()) for (const it of pg) if (r.versions[it.id]) it.v = r.versions[it.id];
+  render();
+  if (S.detail && r.versions[S.detail.id]) showInfo(true); else infoPrevRefresh(r.versions);
+  if (!$("#loupe").hidden && r.versions[L.id] && !DEV.mode) {
+    const it = itemAt(loupeIdx);
+    if (it && L.id === it.id) openLoupe(loupeIdx); else if (it && L.raw) openLoupe(loupeIdx, pairAlt(it));
+  }
+  const n = r.changed.length;
+  toast(n === 1 ? "Anteprima aggiornata: il file è cambiato" : `Anteprime aggiornate: ${n.toLocaleString("it-IT")} file cambiati`);
+}
+let refreshTimer = null;
+function refreshOpenedSoon() {
+  clearTimeout(refreshTimer);
+  // subito e di nuovo dopo qualche secondo (sul NAS la data del file può arrivare in ritardo)
+  refreshTimer = setTimeout(() => { refreshPhotos({opened: true}, true); refreshTimer = setTimeout(() => refreshPhotos({opened: true}, true), 4000); }, 300);
+}
+window.addEventListener("focus", refreshOpenedSoon);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshOpenedSoon(); });
 
 const COMMANDS = {
   addFolder: addFolderDialog, importLr: importLrDialog, exportLr: exportLrDialog, relocate: relocateDialog, help: helpDialog,
@@ -1942,6 +2051,7 @@ const COMMANDS = {
   find: () => $("#search").focus(),
   open: openWith("default"), openWithOther: openWith("choose"),
   photoshop: openWith("photoshop"), finder: openWith("finder"), openDefault: openWith("default"),
+  refreshPreview: needSel(() => refreshPhotos({ids: selIds()}, false)),
   loupe: needSel(() => { if (S.cursor >= 0) openLoupe(S.cursor); }),
   addToColl: needSel(() => pickCollection(selIds())),
   removeFromColl: () => removeFromCurrentCollection(),
@@ -2144,6 +2254,7 @@ async function photoMenu() {
     {label: "Apri con", sub: [...apps.map(a => ({label: a.name + (a.default ? " (predefinita)" : ""), run: () => openApp(a.path)})),
       "-", {label: "Altra app…", run: COMMANDS.openWithOther}]},
     {label: "Mostra nel Finder", key: "⌘R", run: COMMANDS.finder},
+    {label: one ? "Aggiorna anteprima" : `Aggiorna anteprime (${n.toLocaleString("it-IT")} foto)`, run: COMMANDS.refreshPreview},
     one && $("#loupe").hidden && {label: "Vista ingrandita", key: "Spazio", run: COMMANDS.loupe},
     "-",
     {label: `Aggiungi ${what} a una raccolta…`, key: "C", run: COMMANDS.addToColl},
@@ -2166,7 +2277,9 @@ async function photoMenu() {
     devInSelection() && {label: "Sviluppo", sub: [
       one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
       {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
-      "-", {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
+      "-", {label: one ? "Auto" : `Auto (${n.toLocaleString("it-IT")} foto)`, run: () => devAuto(selIds())},
+      {label: one ? "Bilanciamento automatico" : `Bilanciamento automatico (${n.toLocaleString("it-IT")} foto)`, run: () => devAuto(selIds(), true)},
+      {label: "Reimposta", run: () => devReset(selIds())}].filter(Boolean)},
     "-",
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
@@ -3168,7 +3281,7 @@ async function checkRoots() {
     if (!old || old.online === r.online) continue;
     old.online = r.online;
     if (r.online) { back.push(r.name); rootBack.set(r.id, Date.now() + 10000); setTimeout(() => repaintDot(r.id), 10100); }
-    else toast(`«${r.name}» non è più raggiungibile (NAS scollegato?)`, true);
+    else { toast(`«${r.name}» non è più raggiungibile (NAS scollegato?)`, true); render(); }
     repaintDot(r.id);
   }
   if (back.length) {
@@ -3217,6 +3330,10 @@ async function onJobDone(j) {
   const r = j.result;
   if (r.dng) { await loadTree(); reload(true); return dngSummary(r); }
   if (r.export) return exportSummary(r);
+  if (r.devauto != null) {
+    await reload(true); refreshDev(); infoPrevRefresh();
+    return toast(`${r.wb ? "Bilanciamento automatico" : "Sviluppo automatico"}: ${r.devauto.toLocaleString("it-IT")} foto` + (r.errori.length ? `, non riuscito in ${r.errori.length} (${r.errori[0][0]}: ${r.errori[0][1]})` : "") + " · ⌘Z per annullare", !!r.errori.length);
+  }
   if (r.saved) return saveSummary(r);
   if (r.lrexport) return lrExportSummary(r.lrexport);
   if (r.gps) return;

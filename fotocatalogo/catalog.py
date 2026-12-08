@@ -111,6 +111,9 @@ class Catalog:
         self._conns = []
         self.closed = False
         self.write_lock = threading.RLock()
+        # chiamata con gli id delle foto il cui file è cambiato (es. salvato di nuovo da Photoshop):
+        # il server ci svuota la cache di miniature e anteprime
+        self.on_changed = None
         with self.write_lock:
             self.db.executescript(SCHEMA)
             # cataloghi creati prima che una colonna esistesse: la si aggiunge (dati intatti)
@@ -300,12 +303,7 @@ class Catalog:
                     (fid, name, ext, size, mtime, cap, ex.get("width"), ex.get("height"),
                      ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex),
                      *shot_row(ext, ex)))
-            for size, mtime, pid, cap, full, ext in updates:
-                if not cap:
-                    cap = read_meta(full, ext).get("capture")
-                # file cambiato (es. salvato di nuovo da Photoshop): dati di scatto e regolazioni si rileggono
-                db.execute("UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?, shot_read=0, dev=NULL WHERE id=?",
-                           (size, mtime, cap, pid))
+            self._apply_changes(updates, commit=False)
             missing = [r["id"] for k, r in known.items() if k not in seen]
             found_again = [r["id"] for k, r in known.items() if k in seen]
             for ids, val in ((missing, 1), (found_again, 0)):
@@ -315,7 +313,49 @@ class Catalog:
                                (val, val))
             self._save_dir_state(root_id, sub, dir_mtimes)
             db.commit()
-        return {"total": count, "new": len(new_rows), "missing": len(missing)}
+        self._notify_changed(updates)
+        return {"total": count, "new": len(new_rows), "missing": len(missing), "changed": len(updates)}
+
+    def _apply_changes(self, updates, commit=True):
+        """File cambiati (es. salvati di nuovo da Photoshop): dimensioni, dati di scatto e
+        regolazioni si rileggono. updates: (size, mtime, id, capture_time, percorso, ext)."""
+        if not updates:
+            return
+        with self.write_lock:
+            for size, mtime, pid, cap, full, ext in updates:
+                ex = read_meta(full, ext)
+                self.db.execute("""UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?,
+                                   width=COALESCE(?, width), height=COALESCE(?, height),
+                                   orientation=COALESCE(?, orientation), shot_read=0, dev=NULL WHERE id=?""",
+                                (size, mtime, cap or ex.get("capture"), ex.get("width"), ex.get("height"),
+                                 ex.get("orientation"), pid))
+            if commit:
+                self.db.commit()
+
+    def _notify_changed(self, updates):
+        if updates and self.on_changed:
+            self.on_changed([u[2] for u in updates])
+
+    def refresh_files(self, ids):
+        """Ricontrolla i file delle foto indicate: quelle cambiate su disco si aggiornano (e la
+        loro cache si svuota). Restituisce gli id cambiati."""
+        updates = []
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            for r in self.db.execute(
+                    f"""SELECT p.id, p.ext, p.size, p.mtime, p.capture_time, r.path, f.rel_path, p.filename
+                        FROM photos p JOIN folders f ON f.id=p.folder_id JOIN roots r ON r.id=f.root_id
+                        WHERE p.id IN ({','.join('?' * len(chunk))})""", chunk).fetchall():
+                full = resolve_path(os.path.join(r["path"], r["rel_path"], r["filename"]))
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                if st.st_size != r["size"] or st.st_mtime != r["mtime"]:
+                    updates.append((st.st_size, st.st_mtime, r["id"], r["capture_time"], full, r["ext"]))
+        self._apply_changes(updates)
+        self._notify_changed(updates)
+        return [u[2] for u in updates]
 
     def _save_dir_state(self, root_id, sub, dir_mtimes):
         """Ricorda la data di modifica delle cartelle, per la sincronizzazione rapida."""
@@ -427,11 +467,27 @@ class Catalog:
             if ext in PHOTO_EXT:
                 files[nfc(fn)] = (fn, ext)
         f = db.execute("SELECT id FROM folders WHERE root_id=? AND rel_path=?", (root_id, rel)).fetchone()
-        existing = {}
+        existing, old = {}, {}
         if f:
-            existing = {row["filename"]: (row["id"], row["missing"]) for row in db.execute(
-                "SELECT id, filename, missing FROM photos WHERE folder_id=?", (f["id"],))}
-        new, back, gone = [], [], []
+            for row in db.execute("SELECT id, filename, missing, size, mtime, capture_time, ext FROM photos WHERE folder_id=?",
+                                  (f["id"],)):
+                existing[row["filename"]] = (row["id"], row["missing"])
+                old[row["filename"]] = row
+        new, back, gone, changed = [], [], [], []
+        for name, (fn, ext) in files.items():       # file cambiati (salvati di nuovo da un'altra app)
+            row = old.get(name)
+            if row is None:
+                continue
+            full = os.path.join(dirpath, fn)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            if st.st_size != row["size"] or st.st_mtime != row["mtime"]:
+                changed.append((st.st_size, st.st_mtime, row["id"], row["capture_time"], full, row["ext"]))
+        if changed:
+            self._apply_changes(changed)
+            self._notify_changed(changed)
         for name, (fn, ext) in files.items():
             if name not in existing:
                 full = os.path.join(dirpath, fn)

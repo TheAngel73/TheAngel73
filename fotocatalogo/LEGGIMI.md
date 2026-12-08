@@ -21,6 +21,8 @@ catalogazione.
   parole chiave, etichette e bandierine, e **esportazione verso Lightroom**
 - **Apri** (⌘E, con l'app predefinita del Mac), tasto destro › **Apri con** (le app che aprono quel
   tipo di file, o **Altra app…**; dal menu Foto › **Apri con…**) e **Mostra nel Finder** (⌘R)
+- Foto ritoccate in un'altra app (Photoshop…) e salvate: tornando a Provinia la miniatura si
+  aggiorna da sola; a mano, tasto destro › **Aggiorna anteprima** (anche dal menu Foto)
 - Miniature di JPEG, PSD, TIFF, HEIC e RAW (NEF, CR2/CR3, ARW, RAF, DNG…) generate da macOS
 - Pensato per grandi archivi (oltre 170 000 foto): la griglia carica solo ciò che vedi
 
@@ -188,6 +190,22 @@ rimozione foschia, vividezza e saturazione.
   Invio conferma, Esc annulla, ↑ ↓ di un passo (⇧ di dieci), Tab passa al cursore successivo.
   **Doppio clic sul nome** di un cursore: torna a zero (su Temperatura e Tinta: bilanciamento
   «Come scattato»). **⌘Z** annulla (un passo per ogni salvataggio).
+- **Auto** (nel pannello Sviluppo; su tante foto insieme dal pannello a destra, sezione
+  **Sviluppo**, o dal tasto destro › Sviluppo › **Auto**):
+  esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto, come
+  «Auto» di Lightroom e tarato sulle sue scelte. Pensato anche per il palco: l'esposizione segue le parti illuminate e il
+  fondo nero resta nero. Bilanciamento del bianco, texture, chiarezza e foschia non cambiano.
+  Su tante foto è un lavoro in background; ⌘Z annulla tutto insieme. Solo nell'app per Mac.
+  Come in Lightroom, le foto quasi nere vengono schiarite troppo: lì conviene regolare a mano.
+- **Bilanciamento Auto** (voce **Auto** del menu Bilanciamento, o tasto destro › Sviluppo ›
+  **Bilanciamento automatico** su tante foto): temperatura e tinta calcolate dalla foto, come in
+  Camera Raw, tarato sull'Auto di Lightroom (anche con le luci di scena resta vicino a quello
+  che fa Lightroom). Si ritocca con i cursori Temperatura e Tinta.
+- Con **JPG e DNG accorpati** lo sviluppo vale per il DNG: nella vista singola passa al DNG
+  (**V** o il pulsante JPG/DNG) e poi **D**.
+- Con **più foto selezionate** il pannello a destra ha la sezione **Sviluppo** con Auto,
+  Bilanciamento auto, Incolla impostazioni e Reimposta: valgono per tutti i DNG della selezione,
+  anche i RAW gemelli dei JPG accorpati.
 - **Copia** (⇧⌘C) e **Incolla** (⇧⌘V) le impostazioni su altri DNG, anche tanti insieme;
   **Reimposta** le toglie. Anche dal tasto destro › **Sviluppo**.
 - Le foto regolate hanno un piccolo segno a cursori in alto a destra nella miniatura; nei
@@ -204,7 +222,8 @@ rimozione foschia, vividezza e saturazione.
 - **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche: vengono sviluppate
   dal RAW (un attimo più lente da preparare la prima volta). Quelle dei DNG regolati solo in
   Lightroom o Camera Raw restano l'anteprima salvata da Adobe nel file, già giusta.
-  L'esportazione in JPEG per ora non applica le modifiche.
+- **Esporta JPEG** applica lo sviluppo ai DNG che hanno regolazioni (di Provinia, Camera Raw o
+  Lightroom), con lo sviluppo di macOS: simile a quello di Adobe, non identico.
 
 ## Duplicati ed eliminazione
 
@@ -324,6 +343,25 @@ le foto aggiunte (anche in cartelle nuove), quelle cancellate o spostate (segnat
 La prima volta non ha date di riferimento, quindi controlla tutte le cartelle e può
 richiedere qualche minuto. Le volte successive bastano pochi secondi. Se il NAS non è
 collegato, non tocca nulla.
+
+**NAS scollegato.** Quando una cartella principale non è raggiungibile, accanto al suo nome
+compare un pallino rosso e le sue foto, nella griglia, hanno lo stesso pallino in alto a sinistra
+con la miniatura attenuata: in una raccolta si vede subito quali foto si possono aprire. Quando
+il NAS torna, pallini e miniature tornano normali da soli.
+
+**File cancellati.** Le foto il cui file non esiste più hanno l'etichetta rossa **⚠ mancante** e
+la miniatura attenuata (e finiscono in Catalogo › File mancanti). Provinia controlla i file delle
+foto sullo schermo mentre le guardi e di nuovo quando torni alla finestra: se cancelli una foto
+nel Finder, tornando a Provinia la vedi già segnata, in qualsiasi raccolta. Se il file ricompare,
+l'etichetta sparisce da sola.
+
+**File modificati in un'altra app.** Se apri una foto con **Apri** o **Apri con** (per esempio in
+Photoshop), o la trascini sull'icona di un'app, la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
+aggiornano da sole (Provinia ricontrolla data e dimensione delle foto aperte nelle ultime ore).
+Per le foto modificate in altro modo: selezionale e tasto destro › **Aggiorna anteprima** (o
+menu Foto › Aggiorna anteprima); anche **Sincronizza** sulla cartella rinnova le foto cambiate.
+La sincronizzazione rapida invece guarda solo le cartelle, e un file salvato al suo posto può
+sfuggirle.
 
 ## Miniature
 

@@ -4,6 +4,44 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.6 — dicembre 2026
+
+Lo **sviluppo automatico** dei DNG, tarato sulle scelte di Lightroom, anche su tante foto insieme;
+in più le anteprime si aggiornano quando una foto viene ritoccata in un'altra app e la griglia
+mostra quali foto sono su un NAS scollegato. I cataloghi della 1.5 si aprono senza fare nulla.
+
+**Sviluppo**
+- **Auto**: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto,
+  come «Auto» di Lightroom e tarato sulle sue scelte con le 231 foto di un saggio. Pensato per il
+  palco: l'esposizione segue le parti illuminate e il fondo nero resta nero. Dal pannello
+  Sviluppo o, su tante foto insieme, dal tasto destro › Sviluppo › Auto (lavoro in background,
+  ⌘Z annulla tutto).
+- **Bilanciamento Auto**: voce «Auto» del menu Bilanciamento (o tasto destro › Sviluppo ›
+  Bilanciamento automatico su tante foto), temperatura e tinta calcolate dalla foto, tarate
+  anche queste sull'Auto di Lightroom.
+- Con JPG e DNG accorpati, nella vista singola si sviluppa il DNG passando a lui (V): prima
+  diceva sempre «Lo sviluppo è disponibile per i DNG».
+- Con più foto selezionate, il pannello a destra ha una sezione **Sviluppo**: Auto, Bilanciamento
+  auto, Incolla impostazioni e Reimposta su tutti i DNG selezionati.
+- La foto in cima al pannello informazioni si aggiorna uscendo dal modo Sviluppo.
+- **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
+  con i metadati della foto.
+
+**NAS scollegato e file cancellati**
+- Le foto di una cartella non raggiungibile hanno nella griglia il pallino rosso (come
+  nell'elenco delle cartelle) e la miniatura attenuata; tornano normali quando il NAS si ricollega.
+
+- Le foto cancellate dal NAS (anche con Provinia aperta) vengono segnate **⚠ mancante**, con la
+  miniatura attenuata, appena compaiono sullo schermo o tornando alla finestra, in qualsiasi
+  raccolta. Prima se ne accorgeva solo la sincronizzazione, che sul NAS a volte non le vedeva.
+
+**Foto modificate in altre app**
+- Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in
+  Photoshop) e salvata: tornando a Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.
+- Tasto destro › **Aggiorna anteprima** (anche nel menu Foto) per ricontrollare a mano le foto
+  selezionate.
+- **Sincronizza** rinnova anche le miniature dei file cambiati, non solo di quelli nuovi.
+
 ## 1.5 — dicembre 2026
 
 Una versione dedicata allo **sviluppo dei DNG**: i cursori del pannello Base di Camera Raw

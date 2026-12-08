@@ -302,6 +302,10 @@ def open_catalog(path, password=None):
         oc = catalogs.OpenCatalog(path, password)   # se la password è errata, resta aperto il precedente
         close_current()
         CURRENT, cat, THUMB_DIR = oc, oc.cat, oc.thumb_dir
+        tdir = oc.thumb_dir
+        # file salvati di nuovo da un'altra app: via miniature e anteprime vecchie
+        oc.cat.on_changed = lambda ids: [thumbs.drop_cached(tdir, pid) for pid in ids]
+        OPENED.clear()
         JOBS.clear()
         gestione_file.LAST.clear()
         catalogs.remember(path)
@@ -758,7 +762,8 @@ def list_photos(q):
     total = db.execute(f"SELECT count(*) FROM photos p WHERE {where}", args).fetchone()[0]
     rows = db.execute(
         f"""SELECT p.id, p.folder_id, p.filename, p.ext, p.capture_time, p.rating, p.label, p.flag,
-                   p.missing, p.added_at, p.mtime, p.rotation, p.dev
+                   p.missing, p.added_at, p.mtime, p.rotation, p.dev,
+                   (SELECT root_id FROM folders WHERE id = p.folder_id) AS root_id
             FROM photos p WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         args + [limit, offset]).fetchall()
     partners = pmap if pairs else {}
@@ -770,7 +775,7 @@ def list_photos(q):
     return {"total": total, "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
          "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
-         "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]),
+         "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]), "rt": r["root_id"],
          **({"p": partners[r["id"]]} if r["id"] in partners else {}),
          **({"s": badges[r["id"]]} if r["id"] in badges else {})} for r in rows]}
 
@@ -914,6 +919,35 @@ def photo_detail(pid):
 
 
 _root_state = {}     # id cartella principale -> raggiungibile all'ultimo controllo
+
+
+def check_files(body):
+    """Le foto sullo schermo esistono ancora? La sincronizzazione rapida guarda solo la data delle
+    cartelle, che sul NAS a volte non cambia quando si cancella un file: qui si controlla il file.
+    Si saltano le cartelle principali non raggiungibili (NAS scollegato: non sono «mancanti»)."""
+    ids = ids_of(body)[:400]
+    if not ids:
+        return {"missing": [], "back": []}
+    rows = cat.db.execute(f"""SELECT p.id, p.missing, p.filename, f.rel_path, r.path AS root, r.id AS rid
+                              FROM photos p JOIN folders f ON f.id=p.folder_id JOIN roots r ON r.id=f.root_id
+                              WHERE p.id IN ({','.join('?' * len(ids))})""", ids).fetchall()
+    online, gone, back = {}, [], []
+    for r in rows:
+        if r["rid"] not in online:
+            online[r["rid"]] = _reachable(r["root"])
+        if not online[r["rid"]]:
+            continue
+        there = os.path.exists(resolve_path(os.path.join(r["root"], r["rel_path"], r["filename"])))
+        if there and r["missing"]:
+            back.append(r["id"])
+        elif not there and not r["missing"]:
+            gone.append(r["id"])
+    if gone or back:
+        with cat.write_lock:
+            cat.db.executemany("UPDATE photos SET missing=1 WHERE id=?", [(i,) for i in gone])
+            cat.db.executemany("UPDATE photos SET missing=0 WHERE id=?", [(i,) for i in back])
+            cat.db.commit()
+    return {"missing": gone, "back": back}
 
 
 def _reachable(path, timeout=2.0):
@@ -1141,6 +1175,62 @@ def develop_set(body):
     return out
 
 
+def _dev_auto_vals(path, wb=False):
+    """Valori automatici di un DNG: i toni (Auto) o, con wb, il bilanciamento del bianco."""
+    if wb:
+        return sviluppo.auto_wb(thumbs.develop_awb(path))
+    return sviluppo.auto_values(thumbs.develop_stats(path), sviluppo.read(path))
+
+
+def _dev_auto_one(pid, wb=False):
+    """Calcola e scrive lo sviluppo automatico di un DNG. Restituisce l'errore o None."""
+    path = _dev_path(pid)
+    if not path:
+        return None
+    try:
+        vals = _dev_auto_vals(path, wb)
+    except (OSError, RuntimeError, sviluppo.DevError, ValueError) as e:
+        return [os.path.basename(path), str(e)]
+    done, errors = _dev_write([pid], lambda _: vals)
+    return errors[0] if errors else None
+
+
+def develop_auto(body):
+    """«Auto»: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla
+    foto (sviluppo.auto_values); con "wb": true il bilanciamento del bianco automatico
+    (sviluppo.auto_wb). Una foto subito, tante come lavoro in background."""
+    ids = [pid for pid in ids_of(body) if _dev_path(pid)]
+    wb = bool(body.get("wb"))
+    nome = "Bilanciamento automatico" if wb else "Sviluppo automatico"
+    if not ids:
+        raise ValueError(("Il bilanciamento automatico" if wb else "Lo sviluppo automatico") + " è disponibile per i DNG")
+    if not thumbs.find_devhelper():
+        raise ValueError(f"{nome} funziona solo nell'app per Mac")
+    registra(nome if len(ids) == 1 else f"{nome} ({len(ids)} foto)", _dev_snapshot(ids), ids)
+    if len(ids) == 1:
+        err = _dev_auto_one(ids[0], wb)
+        if err:
+            raise ValueError(f"{nome} non riuscito: {err[1]}")
+        out = {"done": 1, "errori": []}
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            "SELECT id, added_at, mtime, rotation FROM photos WHERE id=?", (ids[0],))}
+        out.update(develop_get(ids[0]))
+        return out
+
+    def run(job):
+        errors = []
+        job.update(0, f"0 / {len(ids)}", total=len(ids))
+        for n, pid in enumerate(ids, 1):
+            if job.cancelled:
+                break
+            err = _dev_auto_one(pid, wb)
+            if err:
+                errors.append(err)
+            job.update(n, f"{n} / {len(ids)}")
+        return {"devauto": len(ids) - len(errors), "wb": wb, "errori": errors, "interrotta": job.cancelled}
+    return {"job": start_job(f"{nome} di {len(ids)} foto", run).as_dict()}
+
+
 def set_meta(body):
     ids = ids_of(body)
     what = "Etichetta" if "label" in body else "Bandierina" if "flag" in body else "Valutazione"
@@ -1213,6 +1303,38 @@ def folder_path(fid):
     return os.path.join(r["path"], r["rel_path"]) if r else None
 
 
+# Foto aperte in un'altra app (Apri, Apri con): tornando a Provinia si ricontrollano i loro file,
+# così le modifiche salvate lì (es. Photoshop) si vedono nelle miniature (refresh_photos)
+OPENED = collections.OrderedDict()
+OPENED_MAX, OPENED_TTL = 200, 12 * 3600
+
+
+def refresh_photos(body):
+    """Ricontrolla i file: {ids} o {opened: true} (le foto aperte di recente in un'altra app).
+    Restituisce le foto cambiate con il nuovo indirizzo della miniatura."""
+    if body.get("opened"):
+        limit = time.time() - OPENED_TTL
+        ids = [pid for pid, t in OPENED.items() if t >= limit]
+    else:
+        ids = ids_of(body)
+    changed = cat.refresh_files(ids) if ids else []
+    out = {"checked": len(ids), "changed": changed, "versions": {}}
+    if changed:
+        out["versions"] = {r["id"]: version(r) for r in cat.db.execute(
+            f"SELECT id, added_at, mtime, rotation FROM photos WHERE id IN ({','.join('?' * len(changed))})", changed)}
+    return out
+
+
+def remember_opened(ids):
+    """Foto finite in un'altra app (aperte o trascinate): da ricontrollare al ritorno."""
+    now = time.time()
+    for pid in ids[:OPENED_MAX]:
+        OPENED.pop(pid, None)
+        OPENED[pid] = now
+    while len(OPENED) > OPENED_MAX:
+        OPENED.popitem(last=False)
+
+
 def open_photos(ids, how, folder=None, app_path=None):
     if folder:
         path = folder_path(int(folder))
@@ -1224,6 +1346,8 @@ def open_photos(ids, how, folder=None, app_path=None):
     paths = [p for p in (cat.photo_path(i) for i in ids[:50]) if p and os.path.exists(p)]
     if not paths:
         raise ValueError("File non trovato: il NAS è collegato?")
+    if how != "finder":
+        remember_opened(ids[:50])
     if sys.platform != "darwin":
         return {"paths": paths}
     if how == "finder":
@@ -1680,7 +1804,9 @@ class Handler(BaseHTTPRequestHandler):
                 subprocess.Popen(["open", dest])
             return None
         if route == "paths":
-            # percorsi dei file esistenti, per trascinarli fuori dall'app (copia nel Finder)
+            # percorsi dei file esistenti, per trascinarli fuori dall'app (copia nel Finder, o
+            # sull'icona di Photoshop: si ricontrollano tornando a Provinia come quelle aperte)
+            remember_opened(ids_of(body))
             out = []
             for pid in ids_of(body)[:20000]:
                 path = cat.photo_path(pid)
@@ -1741,6 +1867,12 @@ class Handler(BaseHTTPRequestHandler):
             return gestione_file.folder_delete(cat, fid)
         if route == "meta":
             return set_meta(body)
+        if route == "develop/auto":
+            return develop_auto(body)
+        if route == "check":
+            return check_files(body)
+        if route == "refresh":
+            return refresh_photos(body)
         if route == "develop":
             return develop_set(body)
         if route == "keywords":

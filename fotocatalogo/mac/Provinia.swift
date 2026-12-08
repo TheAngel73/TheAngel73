@@ -657,6 +657,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         cmd(photo, "Apri", "open", "e")
         cmd(photo, "Apri con…", "openWithOther")
         cmd(photo, "Mostra nel Finder", "finder", "r")
+        cmd(photo, "Aggiorna anteprima", "refreshPreview")
         photo.addItem(.separator())
         cmd(photo, "Vista ingrandita", "loupe")
         photo.addItem(.separator())

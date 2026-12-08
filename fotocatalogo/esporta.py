@@ -8,7 +8,9 @@ Opzioni:
   nogps   toglie la posizione GPS dai dati EXIF
   dest    cartella di destinazione
 
-Applica l'orientamento della fotocamera e la rotazione decisa nel catalogo.
+Applica l'orientamento della fotocamera e la rotazione decisa nel catalogo. I DNG con
+regolazioni di sviluppo (di Provinia, Camera Raw o Lightroom) si esportano sviluppati con
+Core Image (fcimg serve), con le stesse dimensioni e gli stessi dati EXIF/GPS.
 I file originali non vengono mai toccati. Se nella destinazione esiste già un
 file con lo stesso nome, il nuovo diventa "nome (2).jpg" e così via.
 """
@@ -16,6 +18,7 @@ import os
 import sys
 
 from catalog import VIDEO_EXT
+import sviluppo
 import thumbs
 
 IS_MAC = sys.platform == "darwin"
@@ -39,9 +42,27 @@ def _is_jpeg(path):
         return False
 
 
+def _dev_values(src):
+    """Regolazioni da applicare esportando un DNG (None: nessuna, o sviluppo non disponibile)."""
+    if not src.lower().endswith(".dng") or not thumbs.find_devhelper():
+        return None
+    try:
+        s = sviluppo.read(src)
+    except (OSError, sviluppo.DevError):
+        return None
+    return {k: s[k] for k in sviluppo.KEYS} if sviluppo.summary(s) else None
+
+
 def _export_one(src, dst, rot, opts):
     mode, size = opts["mode"], int(opts.get("size") or 0)
     q = max(1, min(100, int(opts.get("quality") or 90)))
+    devv = _dev_values(src)
+    if devv is not None:
+        dim = {} if mode == "original" or not size else {"long": {"max_px": size}, "width": {"width": size},
+                                                          "height": {"height": size}}[mode]
+        if thumbs.develop_render(src, dst, devv, rot=rot, quality=q / 100, timeout=300, meta=True,
+                                 nogps=bool(opts.get("nogps")), **dim) is None:
+            return True
     helper = thumbs.find_imghelper()
     if helper:
         cmd = [helper, "export", src, dst, "--quality", f"{q / 100:.2f}", "--rotate", str(rot)]

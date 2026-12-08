@@ -115,6 +115,8 @@ def thumb_file(cache_dir, photo_id, size, rot=0):
 
 def drop_cached(cache_dir, photo_id):
     """Cancella tutte le copie in cache di una foto (miniature, anteprime, ruotate, piena risoluzione)."""
+    for k in [k for k in _failed if k[0] == photo_id]:   # file cambiato: si può riprovare
+        _failed.discard(k)
     folder = os.path.dirname(thumb_file(cache_dir, photo_id, "m"))
     for f in glob.glob(os.path.join(folder, f"{photo_id}_*.jpg")) + \
             glob.glob(os.path.join(cache_dir, "_piena_risoluzione", f"{photo_id}.jpg")) + \
@@ -439,15 +441,13 @@ def find_devhelper():
     return find_imghelper() if IS_MAC else None
 
 
-def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90):
-    """Sviluppa `src` con le regolazioni `values` in un JPEG `dst`. Restituisce None se
-    è andata bene, altrimenti il motivo."""
+def _dev_request(req, timeout=90):
+    """Una richiesta a fcimg serve: (True, resto della risposta) o (False, motivo)."""
     global _dev_proc
     helper = find_devhelper()
     if not helper:
-        return "sviluppo non disponibile"
-    req = json.dumps({"src": src, "dst": dst, "max": int(max_px or 0), "rot": int(rot or 0),
-                      "q": quality, "v": values}) + "\n"
+        return False, "sviluppo non disponibile"
+    line_out = json.dumps(req) + "\n"
     with _dev_lock:
         for _ in range(2):                  # se il processo era morto, lo si riavvia una volta
             p = _dev_proc
@@ -456,7 +456,7 @@ def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90):
                 p = _dev_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                  stderr=subprocess.DEVNULL, text=True, bufsize=1)
             try:
-                p.stdin.write(req)
+                p.stdin.write(line_out)
                 p.stdin.flush()
                 ready, _, _ = select.select([p.stdout], [], [], timeout)
                 line = p.stdout.readline() if ready else None
@@ -465,9 +465,35 @@ def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90):
             if line is None:                # bloccato: lo si chiude
                 p.kill()
                 _dev_proc = None
-                return "sviluppo troppo lento"
+                return False, "sviluppo troppo lento"
             if line:
                 line = line.strip()
-                return None if line == "ok" else line.removeprefix("errore: ")
+                if line == "ok" or line.startswith("ok "):
+                    return True, line[3:]
+                return False, line.removeprefix("errore: ")
             _dev_proc = None
-        return "sviluppo non riuscito"
+        return False, "sviluppo non riuscito"
+
+
+def develop_render(src, dst, values, max_px=0, rot=0, quality=0.88, timeout=90, **extra):
+    """Sviluppa `src` con le regolazioni `values` in un JPEG `dst`. Restituisce None se
+    è andata bene, altrimenti il motivo. extra: width/height (esportazione), meta, nogps."""
+    ok, msg = _dev_request({"src": src, "dst": dst, "max": int(max_px or 0), "rot": int(rot or 0),
+                            "q": quality, "v": values, **extra}, timeout)
+    return None if ok else msg
+
+
+def develop_awb(src, timeout=90):
+    """Bilanciamento del bianco automatico: {"asShot": [temp, tinta], "auto": [temp, tinta]}."""
+    ok, msg = _dev_request({"cmd": "awb", "src": src}, timeout)
+    if not ok:
+        raise RuntimeError(msg)
+    return json.loads(msg)
+
+
+def develop_stats(src, timeout=90):
+    """Misure di uno sviluppo neutro per lo sviluppo automatico (istogramma, saturazione)."""
+    ok, msg = _dev_request({"cmd": "stats", "src": src}, timeout)
+    if not ok:
+        raise RuntimeError(msg)
+    return json.loads(msg)

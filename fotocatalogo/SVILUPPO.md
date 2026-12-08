@@ -89,6 +89,55 @@ regolate in Lightroom, non cambiano (decodificare il RAW dal NAS per ogni miniat
 griglia, la foto in cima al pannello informazioni (`DEV.ibase`, render a ~2× la larghezza del pannello).
 Il filtro `#dvf` sta fuori da `#loupe` (dentro un elemento nascosto WebKit potrebbe ignorarlo).
 
+**Sviluppo automatico.** `fcimg serve` con `{"cmd": "stats"}` risponde `ok {json}`: istogramma
+della luminanza (256 valori, sRGB) e saturazione media di uno sviluppo neutro a 640 px.
+`sviluppo.auto_values` ne ricava i valori (coefficienti in `sviluppo.AUTO`): l'esposizione mescola
+il 99° percentile (le parti illuminate del palco) e la media logaritmica delle parti non scure, con
+un **ginocchio**: oltre +0,66 EV la correzione è smorzata (×0,29), come fa Lightroom, che anche su
+una scena buiissima non va oltre +1,5/+2,4. Poi luci (legate all'esposizione data), ombre,
+bianchi e neri da quanto finisce bruciato o chiuso. `POST /api/develop/auto` {ids}: una foto
+subito, tante come lavoro (risultato `devauto`), ~0,4 s a foto.
+
+Taratura (dicembre 2026), due giri. Primo: 25 DNG di un saggio con l'Auto di LR fatto a suo
+tempo (`crs:AutoToneDigest` nell'XMP), esclusa una ritoccata a mano dopo l'Auto: l'XMP non
+distingue l'Auto puro da un Auto ritoccato. Secondo, quello che vale: le 231 foto dello stesso
+saggio con Auto di toni e bilanciamento rifatto in LR (processo 15.4). **Attenzione**: applicato
+dalla Libreria, LR salva solo `crs:AutoTone="True"`/`WhiteBalance="Auto"` e nel catalogo `-999999`
+(«da calcolare»); i numeri arrivano nel file solo dopo aver visto ogni foto nel modulo Sviluppo
+e salvato i metadati. Coefficienti trovati con una discesa per coordinate sull'errore rispetto a
+LR, più un vincolo: due istogrammi «normali» sintetici devono avere esposizione ≈ 0 (altrimenti
+impara «+1,5 a tutto»). Risultato (rms / mediana): esposizione 0,38 / 0,21 EV (la dispersione di
+LR è 0,57), luci 9,8 / 6, ombre 10 / 6, bianchi 13 / 6, neri 6,4 / 4. Luci, ombre e bianchi di LR
+non seguono nulla di misurabile dall'istogramma: l'errore è pari alla loro dispersione; contrasto
+e vividezza addirittura meglio fissi (5 e 15, `co_gain`/`vib_gain` a 0). Il confronto visivo si
+fa sviluppando la stessa foto in Provinia con i valori di LR e con i nostri (stesso motore).
+Terzo giro: 29 foto di natura (paesaggi, animali, drone DJI) con l'Auto di LR, pesate 4 volte
+insieme alle 231 del saggio. Di giorno LR alza di più i bianchi e meno le ombre: con le sole foto
+del palco le ombre sbagliavano di 21 e i bianchi di 26; dopo, natura (rms): esposizione 0,26 EV
+(dispersione di LR 1,10), contrasto 1,1, luci 10, ombre 12, bianchi 23, neri 6,4; il palco resta
+com'era. Le foto molto buie (scene quasi nere) vengono schiarite troppo, da LR come da noi.
+`strumenti/taratura_auto.py` sul Mac stampa i due insiemi di valori e un JSON con le misure.
+
+**Bilanciamento automatico.** `fcimg serve` con `{"cmd": "awb"}`: sviluppo a 240 px in RGB lineare,
+colore medio di tutta la foto («mondo grigio», esclusi i pixel bruciati e i quasi neri), poi fino
+a 5 passi di Newton su (mired, tinta) con lo jacobiano stimato sviluppando, finché blu−rosso e
+verde−magenta (in log) sono ~0. Risponde `asShot` e `auto` in scala Core Image, che coincide con
+quella di Camera Raw (0019: 3088/−2 contro 3100/−2 di LR): si scrivono così come sono, con
+`crs:WhiteBalance="Auto"`. `sviluppo.auto_wb` (`AUTO_WB`) si avvicina per il 75% partendo da
+«Come scattato» (in mired), resta 20 mired più caldo della media neutra (`warm`: LR fa così, di
+giorno +600-1000 K) e applica i limiti che usa LR: tra 2850 e 7500 K (8 delle 29 foto di natura
+erano a 7500), mai sotto 2850 K (il Tungsteno: 96
+foto su 231 di LR erano lì), tinta tra 0 e +30 (174 a 0, nessuna negativa), passi di 50 K.
+Taratura sulle 231 foto: pesare i pixel quasi neutri (prima idea) andava peggio di «Come
+scattato»; la media semplice dà differenza da LR con mediana 5,8 mired (~±50 K a 3000 K), rms 21,
+tinta rms 2. Varianti provate con `FCIMG_AWB_SIGMA` (quanto contano i pixel colorati; 1000 =
+media semplice) e `FCIMG_AWB_POW` (peso dei pixel chiari; 0 = nessuno). I limiti vengono da un
+saggio sotto luci da palco e confermati dalle foto di natura (mediana di giorno ~1 mired).
+
+**Esportazione con lo sviluppo.** `esporta._export_one`: i DNG con regolazioni (`summary` non vuoto)
+passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.
+Valori non identici a Camera Raw (algoritmi Adobe non pubblici): stessi parametri, resa simile.
+
 **Apri / Apri con.** ⌘E e il pulsante «Apri» usano l'app predefinita (`open`); «Apri con» elenca le app
 di `fcimg apps` (`GET /api/openwith?id=`, poi `open -a`), «Altra app…» le fa scegliere con
 `choose application` (osascript). Il comando `photoshop` resta per compatibilità ma non è più nei menu.
@@ -129,6 +178,23 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   gli id sullo schermo, che sostituiscono la coda prioritaria). **Motivo**: WebKit non annulla le
   immagini che spariscono dalla pagina, e quelle della vista precedente restavano in coda.
   Miniature impossibili («non disponibili» per 5 min, `_unavailable`) non fermano più nulla.
+- **NAS scollegato nella griglia**: `/api/photos` dà per ogni foto la cartella principale (`rt`);
+  la cella ha `.offline` e il pallino se `rootOff(rt)` (stato `online` di `S.tree.roots`, lo stesso
+  del pallino delle cartelle). Lo stato è nella chiave della cella: `checkRoots` e `loadTree`
+  chiamano `render()` quando cambia.
+- **File cancellati**: la sincronizzazione rapida guarda solo la data delle cartelle, che sul NAS
+  non sempre cambia. Il client manda le foto sullo schermo a `POST /api/check` (dopo `render`, al
+  massimo una volta al minuto per foto, di nuovo al `focus` e 6 s dopo: la cache SMB del Mac può
+  mostrare ancora per qualche secondo il file appena tolto); il server fa `os.path.exists` e
+  segna `missing` in un senso o nell'altro, saltando le radici non raggiungibili.
+- **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
+  quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
+  collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa
+  rilettura in `_apply_changes`: dimensione, data, metadati, `dev`). `open_photos` e `/api/paths` (il
+  trascinamento fuori dall'app) ricordano le foto finite in altre app (`OPENED`, 12 h); il client, quando la finestra torna in primo piano
+  (`focus`/`visibilitychange`), chiede `POST /api/refresh {opened: true}` subito e dopo 4 s (sul
+  NAS la data arriva in ritardo); «Aggiorna anteprima» manda `{ids}`. La sincronizzazione rapida
+  guarda la data delle cartelle: un file sovrascritto al suo posto può non cambiarla.
 - **Rotazione**: solo nel catalogo, applicata a miniature ed esportazioni; il file non cambia.
 - **Coppie JPG + RAW** (DNG + JPG ritoccato con lo stesso nome nella stessa cartella): con `pairs=1`
   `pair_map` legge **in un passaggio** JPG e RAW della vista e li abbina in Python; i RAW abbinati si
@@ -277,9 +343,11 @@ però il workflow compila).
 - trascinare cartelle intere nell'albero; un pulsante «Importa…» con selezione dei file
   (in WKWebView serve `runOpenPanelWith`);
 - raccolte smart; trascinamento verso il Finder anche nel browser;
-- sviluppo dei DNG: esportazione JPEG con le modifiche (`fcimg serve` a piena risoluzione,
-  come `get_full` per le foto con `devp`); fase 3: esportazione JPEG con le modifiche. Valori non identici a Camera Raw
-  (algoritmi Adobe non pubblici): stessi parametri, resa simile;
-- «Apri in Photoshop» configurabile (altro programma, es. Affinity Photo o Pixelmator Pro):
-  per i DNG, visto che gli altri non leggono le regolazioni `crs:`, passare un TIFF sviluppato
-  con le modifiche (come «Modifica in» di Lightroom).
+- «Apri con» per i DNG verso app che non leggono le regolazioni `crs:` (Affinity Photo,
+  Pixelmator Pro…): passare un TIFF sviluppato con le modifiche (come «Modifica in» di Lightroom);
+- sviluppo dei JPG (per ora non serve all'utente): crs: nell'XMP del JPEG (segmento APP1, max 64 KB; i pixel non
+  si toccano), render con Core Image dall'immagine già sviluppata (CIExposureAdjust ecc. invece
+  del filtro RAW). Temperatura e Tinta per i JPG in Camera Raw sono relative (−100…+100), non
+  in Kelvin: il pannello va adattato. L'Auto va ritarato su JPG con l'Auto di Lightroom (valori
+  molto più piccoli). Per le coppie JPG + DNG si continua a sviluppare il DNG (il JPG di solito è
+  già ritoccato): serve soprattutto per i JPG senza RAW (drone, telefono, foto vecchie).
