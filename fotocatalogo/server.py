@@ -921,6 +921,35 @@ def photo_detail(pid):
 _root_state = {}     # id cartella principale -> raggiungibile all'ultimo controllo
 
 
+def check_files(body):
+    """Le foto sullo schermo esistono ancora? La sincronizzazione rapida guarda solo la data delle
+    cartelle, che sul NAS a volte non cambia quando si cancella un file: qui si controlla il file.
+    Si saltano le cartelle principali non raggiungibili (NAS scollegato: non sono «mancanti»)."""
+    ids = ids_of(body)[:400]
+    if not ids:
+        return {"missing": [], "back": []}
+    rows = cat.db.execute(f"""SELECT p.id, p.missing, p.filename, f.rel_path, r.path AS root, r.id AS rid
+                              FROM photos p JOIN folders f ON f.id=p.folder_id JOIN roots r ON r.id=f.root_id
+                              WHERE p.id IN ({','.join('?' * len(ids))})""", ids).fetchall()
+    online, gone, back = {}, [], []
+    for r in rows:
+        if r["rid"] not in online:
+            online[r["rid"]] = _reachable(r["root"])
+        if not online[r["rid"]]:
+            continue
+        there = os.path.exists(resolve_path(os.path.join(r["root"], r["rel_path"], r["filename"])))
+        if there and r["missing"]:
+            back.append(r["id"])
+        elif not there and not r["missing"]:
+            gone.append(r["id"])
+    if gone or back:
+        with cat.write_lock:
+            cat.db.executemany("UPDATE photos SET missing=1 WHERE id=?", [(i,) for i in gone])
+            cat.db.executemany("UPDATE photos SET missing=0 WHERE id=?", [(i,) for i in back])
+            cat.db.commit()
+    return {"missing": gone, "back": back}
+
+
 def _reachable(path, timeout=2.0):
     """isdir con un limite di tempo: un NAS che non risponde non deve bloccare nulla."""
     out = []
@@ -1840,6 +1869,8 @@ class Handler(BaseHTTPRequestHandler):
             return set_meta(body)
         if route == "develop/auto":
             return develop_auto(body)
+        if route == "check":
+            return check_files(body)
         if route == "refresh":
             return refresh_photos(body)
         if route == "develop":

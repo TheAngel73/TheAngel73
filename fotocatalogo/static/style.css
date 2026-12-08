@@ -813,4 +813,4 @@ button.link:hover { text-decoration: underline; background: none; }
 /* foto su un NAS scollegato: pallino rosso (come nell'elenco cartelle) e miniatura attenuata */
 .cell .offdot { width: 9px; height: 9px; border-radius: 50%; background: var(--red);
   box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
-.cell.offline img { opacity: .5; filter: saturate(.4); }
+.cell.offline img, .cell.missing img { opacity: .5; filter: saturate(.4); }

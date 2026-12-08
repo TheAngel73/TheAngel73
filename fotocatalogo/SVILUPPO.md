@@ -182,6 +182,10 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   la cella ha `.offline` e il pallino se `rootOff(rt)` (stato `online` di `S.tree.roots`, lo stesso
   del pallino delle cartelle). Lo stato è nella chiave della cella: `checkRoots` e `loadTree`
   chiamano `render()` quando cambia.
+- **File cancellati**: la sincronizzazione rapida guarda solo la data delle cartelle, che sul NAS
+  non sempre cambia. Il client manda le foto sullo schermo a `POST /api/check` (dopo `render`, al
+  massimo una volta al minuto per foto, di nuovo al `focus`); il server fa `os.path.exists` e
+  segna `missing` in un senso o nell'altro, saltando le radici non raggiungibili.
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa

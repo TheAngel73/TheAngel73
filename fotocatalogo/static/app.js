@@ -202,8 +202,32 @@ function render() {
   const ahead = Math.floor(Math.min(S.total - 1, i1 + S.cols * 12) / PAGE);
   if (S.total && !S.pages.has(ahead)) loadPage(ahead);
   wantThumbs();
+  checkFilesSoon();
   if (L.id != null) loupeAttrs();
 }
+// File cancellati (o tornati) sul NAS: si controllano le foto sullo schermo, al massimo una volta
+// al minuto ciascuna e di nuovo tornando alla finestra (es. dopo averne cancellata una nel Finder).
+// Le foto di un NAS scollegato non si toccano: hanno già il loro pallino.
+const FC = {timer: null, seen: new Map()};
+function checkFilesSoon() { clearTimeout(FC.timer); FC.timer = setTimeout(checkFiles, 1500); }
+async function checkFiles() {
+  if (document.hidden || !CAT) return;
+  const now = Date.now(), ids = [];
+  for (const [i] of cells) {
+    const it = itemAt(i);
+    if (!it || rootOff(it.rt) || (FC.seen.get(it.id) || 0) > now - 60000) continue;
+    FC.seen.set(it.id, now); ids.push(it.id);
+  }
+  if (FC.seen.size > 5000) FC.seen.clear();
+  if (!ids.length) return;
+  const r = await api("/api/check", {ids}).catch(() => null);
+  if (!r || !(r.missing.length || r.back.length)) return;
+  if (r.missing.length) patchItems(r.missing, {m: 1});
+  if (r.back.length) patchItems(r.back, {m: 0});
+  render(); loadTree();                       // il conteggio di «File mancanti»
+  if (S.detail && [...r.missing, ...r.back].includes(S.detail.id)) showInfo(true);
+}
+addEventListener("focus", () => { FC.seen.clear(); checkFilesSoon(); });
 
 // ---------------------------------------------------------------- miniature mancanti
 // Le miniature non ancora create non si chiedono con <img>: WebKit non annulla davvero
@@ -281,6 +305,7 @@ function makeCell(it, i) {
   if (it.l) el.classList.add("lab", "lab-" + it.l);
   const off = rootOff(it.rt);
   if (off) el.classList.add("offline");
+  if (it.m) el.classList.add("missing");
   // triangolino: blu per le pile, viola per JPG + RAW con lo stesso nome, altrimenti il formato
   const ft = it.s ? ["stack", `Pila di ${it.s.n} foto`] : it.p ? ["pair", `${(it.x || "").toUpperCase()} + ${it.p.x.toUpperCase()} con lo stesso nome`] : fileType(it.x);
   const pending = it.th === 0 && !it.m;          // miniatura in preparazione (vedi wantThumbs)

@@ -27,9 +27,13 @@ mostra quali foto sono su un NAS scollegato. I cataloghi della 1.5 si aprono sen
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
   con i metadati della foto.
 
-**NAS scollegato**
+**NAS scollegato e file cancellati**
 - Le foto di una cartella non raggiungibile hanno nella griglia il pallino rosso (come
   nell'elenco delle cartelle) e la miniatura attenuata; tornano normali quando il NAS si ricollega.
+
+- Le foto cancellate dal NAS (anche con Provinia aperta) vengono segnate **⚠ mancante**, con la
+  miniatura attenuata, appena compaiono sullo schermo o tornando alla finestra, in qualsiasi
+  raccolta. Prima se ne accorgeva solo la sincronizzazione, che sul NAS a volte non le vedeva.
 
 **Foto modificate in altre app**
 - Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in

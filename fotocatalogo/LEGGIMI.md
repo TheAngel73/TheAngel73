@@ -349,6 +349,12 @@ compare un pallino rosso e le sue foto, nella griglia, hanno lo stesso pallino i
 con la miniatura attenuata: in una raccolta si vede subito quali foto si possono aprire. Quando
 il NAS torna, pallini e miniature tornano normali da soli.
 
+**File cancellati.** Le foto il cui file non esiste più hanno l'etichetta rossa **⚠ mancante** e
+la miniatura attenuata (e finiscono in Catalogo › File mancanti). Provinia controlla i file delle
+foto sullo schermo mentre le guardi e di nuovo quando torni alla finestra: se cancelli una foto
+nel Finder, tornando a Provinia la vedi già segnata, in qualsiasi raccolta. Se il file ricompare,
+l'etichetta sparisce da sola.
+
 **File modificati in un'altra app.** Se apri una foto con **Apri** o **Apri con** (per esempio in
 Photoshop), o la trascini sull'icona di un'app, la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
 aggiornano da sole (Provinia ricontrolla data e dimensione delle foto aperte nelle ultime ore).
