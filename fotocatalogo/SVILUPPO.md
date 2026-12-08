@@ -178,6 +178,10 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   gli id sullo schermo, che sostituiscono la coda prioritaria). **Motivo**: WebKit non annulla le
   immagini che spariscono dalla pagina, e quelle della vista precedente restavano in coda.
   Miniature impossibili («non disponibili» per 5 min, `_unavailable`) non fermano più nulla.
+- **NAS scollegato nella griglia**: `/api/photos` dà per ogni foto la cartella principale (`rt`);
+  la cella ha `.offline` e il pallino se `rootOff(rt)` (stato `online` di `S.tree.roots`, lo stesso
+  del pallino delle cartelle). Lo stato è nella chiave della cella: `checkRoots` e `loadTree`
+  chiamano `render()` quando cambia.
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa

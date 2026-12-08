@@ -762,7 +762,8 @@ def list_photos(q):
     total = db.execute(f"SELECT count(*) FROM photos p WHERE {where}", args).fetchone()[0]
     rows = db.execute(
         f"""SELECT p.id, p.folder_id, p.filename, p.ext, p.capture_time, p.rating, p.label, p.flag,
-                   p.missing, p.added_at, p.mtime, p.rotation, p.dev
+                   p.missing, p.added_at, p.mtime, p.rotation, p.dev,
+                   (SELECT root_id FROM folders WHERE id = p.folder_id) AS root_id
             FROM photos p WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
         args + [limit, offset]).fetchall()
     partners = pmap if pairs else {}
@@ -774,7 +775,7 @@ def list_photos(q):
     return {"total": total, "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
          "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
-         "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]),
+         "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]), "rt": r["root_id"],
          **({"p": partners[r["id"]]} if r["id"] in partners else {}),
          **({"s": badges[r["id"]]} if r["id"] in badges else {})} for r in rows]}
 

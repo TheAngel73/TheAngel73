@@ -23,6 +23,10 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 - **Esportazione JPG con lo sviluppo**: i DNG regolati in Provinia si esportano già sviluppati,
   con i metadati della foto.
 
+**NAS scollegato**
+- Le foto di una cartella non raggiungibile hanno nella griglia il pallino rosso (come
+  nell'elenco delle cartelle) e la miniatura attenuata; tornano normali quando il NAS si ricollega.
+
 **Foto modificate in altre app**
 - Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in Photoshop) e salvata: tornando a
   Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.

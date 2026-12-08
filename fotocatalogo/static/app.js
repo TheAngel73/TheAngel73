@@ -189,7 +189,7 @@ function render() {
     const it = itemAt(i);
     if (!it) loadPage(Math.floor(i / PAGE));
     let el = cells.get(i);
-    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}` : "?";
+    const key = it ? `${it.id}|${it.r}|${it.l}|${it.f}|${it.m}|${it.v}|${it.th}|${it.d}|${rootOff(it.rt)}` : "?";
     if (!el || el._key !== key) {
       if (el) el.remove();
       el = makeCell(it, i); el._key = key;
@@ -269,6 +269,9 @@ const splitName = n => { const k = n.lastIndexOf("."); return k > 0 ? [n.slice(0
 const capName = n => `<span class="fn" title="${esc(n)}">${esc(splitName(n)[0])}</span>`;
 const capExt = n => { const x = splitName(n)[1]; return x ? `<span class="ext">${esc(x.toUpperCase())}</span>` : ""; };
 
+// foto su una cartella principale non raggiungibile (NAS scollegato): pallino rosso come
+// nell'elenco delle cartelle; checkRoots ridisegna quando lo stato cambia
+const rootOff = rid => !!(rid && S.tree && S.tree.roots.some(r => r.id === rid && !r.online));
 function makeCell(it, i) {
   const el = document.createElement("div");
   el.className = "cell"; el.dataset.i = i;
@@ -276,12 +279,14 @@ function makeCell(it, i) {
   el.draggable = true;
   if (it.f === -1) { el.classList.add("rejected"); el.title = "Scartata"; }
   if (it.l) el.classList.add("lab", "lab-" + it.l);
+  const off = rootOff(it.rt);
+  if (off) el.classList.add("offline");
   // triangolino: blu per le pile, viola per JPG + RAW con lo stesso nome, altrimenti il formato
   const ft = it.s ? ["stack", `Pila di ${it.s.n} foto`] : it.p ? ["pair", `${(it.x || "").toUpperCase()} + ${it.p.x.toUpperCase()} con lo stesso nome`] : fileType(it.x);
   const pending = it.th === 0 && !it.m;          // miniatura in preparazione (vedi wantThumbs)
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
-    <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : ""}</div>
+    <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
     ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
@@ -443,6 +448,7 @@ function toggleExpand(key) {
 async function loadTree() {
   S.tree = await api("/api/tree");
   renderSidebar();
+  render();                         // i pallini delle foto su un NAS scollegato
 }
 
 function setScope(scope) {
@@ -3245,7 +3251,7 @@ async function checkRoots() {
     if (!old || old.online === r.online) continue;
     old.online = r.online;
     if (r.online) { back.push(r.name); rootBack.set(r.id, Date.now() + 10000); setTimeout(() => repaintDot(r.id), 10100); }
-    else toast(`«${r.name}» non è più raggiungibile (NAS scollegato?)`, true);
+    else { toast(`«${r.name}» non è più raggiungibile (NAS scollegato?)`, true); render(); }
     repaintDot(r.id);
   }
   if (back.length) {

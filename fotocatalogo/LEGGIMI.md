@@ -344,6 +344,11 @@ La prima volta non ha date di riferimento, quindi controlla tutte le cartelle e 
 richiedere qualche minuto. Le volte successive bastano pochi secondi. Se il NAS non è
 collegato, non tocca nulla.
 
+**NAS scollegato.** Quando una cartella principale non è raggiungibile, accanto al suo nome
+compare un pallino rosso e le sue foto, nella griglia, hanno lo stesso pallino in alto a sinistra
+con la miniatura attenuata: in una raccolta si vede subito quali foto si possono aprire. Quando
+il NAS torna, pallini e miniature tornano normali da soli.
+
 **File modificati in un'altra app.** Se apri una foto con **Apri** o **Apri con** (per esempio in
 Photoshop), o la trascini sull'icona di un'app, la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
 aggiornano da sole (Provinia ricontrolla data e dimensione delle foto aperte nelle ultime ore).
