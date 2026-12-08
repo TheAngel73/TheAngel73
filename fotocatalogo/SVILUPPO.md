@@ -181,8 +181,8 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa
-  rilettura in `_apply_changes`: dimensione, data, metadati, `dev`). `open_photos` ricorda le foto
-  aperte in altre app (`OPENED`, 12 h); il client, quando la finestra torna in primo piano
+  rilettura in `_apply_changes`: dimensione, data, metadati, `dev`). `open_photos` e `/api/paths` (il
+  trascinamento fuori dall'app) ricordano le foto finite in altre app (`OPENED`, 12 h); il client, quando la finestra torna in primo piano
   (`focus`/`visibilitychange`), chiede `POST /api/refresh {opened: true}` subito e dopo 4 s (sul
   NAS la data arriva in ritardo); «Aggiorna anteprima» manda `{ids}`. La sincronizzazione rapida
   guarda la data delle cartelle: un file sovrascritto al suo posto può non cambiarla.

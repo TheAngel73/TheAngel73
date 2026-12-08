@@ -24,7 +24,7 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   con i metadati della foto.
 
 **Foto modificate in altre app**
-- Una foto aperta con Apri / Apri con, ritoccata (per esempio in Photoshop) e salvata: tornando a
+- Una foto aperta con Apri / Apri con (o trascinata su un'app), ritoccata (per esempio in Photoshop) e salvata: tornando a
   Provinia miniatura e anteprima si aggiornano da sole. Prima restava quella vecchia.
 - Tasto destro › **Aggiorna anteprima** (anche nel menu Foto) per ricontrollare a mano le foto
   selezionate.

@@ -345,7 +345,7 @@ richiedere qualche minuto. Le volte successive bastano pochi secondi. Se il NAS 
 collegato, non tocca nulla.
 
 **File modificati in un'altra app.** Se apri una foto con **Apri** o **Apri con** (per esempio in
-Photoshop), la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
+Photoshop), o la trascini sull'icona di un'app, la modifichi e la salvi, tornando a Provinia la miniatura e la foto grande si
 aggiornano da sole (Provinia ricontrolla data e dimensione delle foto aperte nelle ultime ore).
 Per le foto modificate in altro modo: selezionale e tasto destro › **Aggiorna anteprima** (o
 menu Foto › Aggiorna anteprima); anche **Sincronizza** sulla cartella rinnova le foto cambiate.

@@ -1295,6 +1295,16 @@ def refresh_photos(body):
     return out
 
 
+def remember_opened(ids):
+    """Foto finite in un'altra app (aperte o trascinate): da ricontrollare al ritorno."""
+    now = time.time()
+    for pid in ids[:OPENED_MAX]:
+        OPENED.pop(pid, None)
+        OPENED[pid] = now
+    while len(OPENED) > OPENED_MAX:
+        OPENED.popitem(last=False)
+
+
 def open_photos(ids, how, folder=None, app_path=None):
     if folder:
         path = folder_path(int(folder))
@@ -1307,11 +1317,7 @@ def open_photos(ids, how, folder=None, app_path=None):
     if not paths:
         raise ValueError("File non trovato: il NAS è collegato?")
     if how != "finder":
-        for pid in ids[:50]:
-            OPENED.pop(pid, None)
-            OPENED[pid] = time.time()
-        while len(OPENED) > OPENED_MAX:
-            OPENED.popitem(last=False)
+        remember_opened(ids[:50])
     if sys.platform != "darwin":
         return {"paths": paths}
     if how == "finder":
@@ -1768,7 +1774,9 @@ class Handler(BaseHTTPRequestHandler):
                 subprocess.Popen(["open", dest])
             return None
         if route == "paths":
-            # percorsi dei file esistenti, per trascinarli fuori dall'app (copia nel Finder)
+            # percorsi dei file esistenti, per trascinarli fuori dall'app (copia nel Finder, o
+            # sull'icona di Photoshop: si ricontrollano tornando a Provinia come quelle aperte)
+            remember_opened(ids_of(body))
             out = []
             for pid in ids_of(body)[:20000]:
                 path = cat.photo_path(pid)
