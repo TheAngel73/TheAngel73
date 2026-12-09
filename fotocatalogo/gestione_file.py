@@ -371,8 +371,17 @@ def move(cat, ids, folder_id, job):
                             _move_file(side, target)
                         except OSError:
                             pass
+                # data e dimensione come le vede ora il NAS (spostando tra volumi la data può
+                # perdere i decimali): il file non deve sembrare «cambiato» ai controlli successivi
+                try:
+                    st = os.stat(os.path.join(dest, name))
+                    size_mtime = (st.st_size, st.st_mtime)
+                except OSError:
+                    size_mtime = None
                 with cat.write_lock:
                     db.execute("UPDATE photos SET folder_id=?, missing=0 WHERE id=?", (folder_id, pid))
+                    if size_mtime:
+                        db.execute("UPDATE photos SET size=?, mtime=? WHERE id=?", (*size_mtime, pid))
                     db.commit()
                 thumbs.path_changed(pid)
                 res["spostate"] += 1

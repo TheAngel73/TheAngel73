@@ -187,6 +187,9 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   massimo una volta al minuto per foto, di nuovo al `focus` e 6 s dopo: la cache SMB del Mac può
   mostrare ancora per qualche secondo il file appena tolto); il server fa `os.path.exists` e
   segna `missing` in un senso o nell'altro, saltando le radici non raggiungibili.
+- **Confronto dei file** (`catalog.file_state`): data con 1 s di tolleranza (spostando sul NAS si
+  perdono i decimali e il file sembrava cambiato) e, se il catalogo non aveva dimensione o data
+  (foto da Lightroom), solo registrazione («fill»), senza rileggere né buttare miniature.
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa

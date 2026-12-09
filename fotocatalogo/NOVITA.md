@@ -11,6 +11,10 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   l'elenco dei file non importati dice il perché.
 - Le foto spostate o rinominate con Provinia hanno subito la miniatura: prima, se Provinia l'aveva
   cercata durante lo spostamento, restava il riquadro vuoto per qualche minuto.
+- Le foto spostate trascinandole su una cartella non rifanno più la miniatura qualche minuto dopo:
+  la 1.6 le credeva modificate perché la data del file, sul NAS, perdeva i decimali.
+- Sincronizza su foto importate da Lightroom e mai sincronizzate registra dimensione e data senza
+  rifare le miniature (la 1.6 le avrebbe rifatte tutte).
 
 ## 1.6 — dicembre 2026
 

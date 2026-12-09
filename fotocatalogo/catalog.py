@@ -96,6 +96,19 @@ def is_camera_name(filename):
     return 1 if CAMERA_NAME.match(base) else 0
 
 
+def file_state(st, size, mtime):
+    """Confronto tra il file su disco e il catalogo: "same", "fill" (il catalogo non aveva ancora
+    dimensione o data, es. foto importate da Lightroom: si registrano e basta) o "changed" (file
+    salvato di nuovo da un'altra app: si rilegge e la miniatura si rifà). La data si confronta
+    con un secondo di tolleranza: copiando o spostando sul NAS può perdere i decimali, e non
+    per questo il file è cambiato."""
+    if size is None or mtime is None:
+        return "fill"
+    if st.st_size != size or abs(st.st_mtime - mtime) >= 1:
+        return "changed"
+    return "same"
+
+
 def nfc(s):
     return unicodedata.normalize("NFC", s) if s else s
 
@@ -249,7 +262,7 @@ class Catalog:
                 continue
             known[(r["rel_path"], r["filename"])] = r
         seen = set()
-        new_rows, updates = [], []
+        new_rows, updates, fills = [], [], []
         count = 0
         dir_mtimes = {}
         for dirpath, dirnames, filenames in os.walk(start):
@@ -283,8 +296,12 @@ class Catalog:
                 old = known.get(key)
                 if old is None:
                     new_rows.append((rel, name, ext, st.st_size, st.st_mtime, full))
-                elif old["size"] != st.st_size or old["mtime"] != st.st_mtime:
-                    updates.append((st.st_size, st.st_mtime, old["id"], old["capture_time"], full, ext))
+                else:
+                    state = file_state(st, old["size"], old["mtime"])
+                    if state == "changed":
+                        updates.append((st.st_size, st.st_mtime, old["id"], old["capture_time"], full, ext))
+                    elif state == "fill":
+                        fills.append((st.st_size, st.st_mtime, old["id"]))
         # inserimento nuove foto (con lettura EXIF)
         with self.write_lock:
             cache = {}
@@ -304,6 +321,7 @@ class Catalog:
                      ex.get("orientation"), now(), ex.get("lat"), ex.get("lon"), gps_done(ext, ex),
                      *shot_row(ext, ex)))
             self._apply_changes(updates, commit=False)
+            db.executemany("UPDATE photos SET size=?, mtime=? WHERE id=?", fills)
             missing = [r["id"] for k, r in known.items() if k not in seen]
             found_again = [r["id"] for k, r in known.items() if k in seen]
             for ids, val in ((missing, 1), (found_again, 0)):
@@ -332,6 +350,13 @@ class Catalog:
             if commit:
                 self.db.commit()
 
+    def _fill(self, fills):
+        """Dimensione e data dei file che il catalogo non aveva ancora: nessuna rilettura."""
+        if fills:
+            with self.write_lock:
+                self.db.executemany("UPDATE photos SET size=?, mtime=? WHERE id=?", fills)
+                self.db.commit()
+
     def _notify_changed(self, updates):
         if updates and self.on_changed:
             self.on_changed([u[2] for u in updates])
@@ -339,7 +364,7 @@ class Catalog:
     def refresh_files(self, ids):
         """Ricontrolla i file delle foto indicate: quelle cambiate su disco si aggiornano (e la
         loro cache si svuota). Restituisce gli id cambiati."""
-        updates = []
+        updates, fills = [], []
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             for r in self.db.execute(
@@ -351,8 +376,12 @@ class Catalog:
                     st = os.stat(full)
                 except OSError:
                     continue
-                if st.st_size != r["size"] or st.st_mtime != r["mtime"]:
+                state = file_state(st, r["size"], r["mtime"])
+                if state == "changed":
                     updates.append((st.st_size, st.st_mtime, r["id"], r["capture_time"], full, r["ext"]))
+                elif state == "fill":
+                    fills.append((st.st_size, st.st_mtime, r["id"]))
+        self._fill(fills)
         self._apply_changes(updates)
         self._notify_changed(updates)
         return [u[2] for u in updates]
@@ -473,7 +502,7 @@ class Catalog:
                                   (f["id"],)):
                 existing[row["filename"]] = (row["id"], row["missing"])
                 old[row["filename"]] = row
-        new, back, gone, changed = [], [], [], []
+        new, back, gone, changed, fills = [], [], [], [], []
         for name, (fn, ext) in files.items():       # file cambiati (salvati di nuovo da un'altra app)
             row = old.get(name)
             if row is None:
@@ -483,8 +512,12 @@ class Catalog:
                 st = os.stat(full)
             except OSError:
                 continue
-            if st.st_size != row["size"] or st.st_mtime != row["mtime"]:
+            state = file_state(st, row["size"], row["mtime"])
+            if state == "changed":
                 changed.append((st.st_size, st.st_mtime, row["id"], row["capture_time"], full, row["ext"]))
+            elif state == "fill":
+                fills.append((st.st_size, st.st_mtime, row["id"]))
+        self._fill(fills)
         if changed:
             self._apply_changes(changed)
             self._notify_changed(changed)
