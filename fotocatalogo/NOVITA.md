@@ -4,6 +4,12 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.6.1 — in preparazione
+
+- **Importazione trascinando i file** di nuovo funzionante: dalla 1.3 diceva «Importati N file»
+  senza importare nulla (e al secondo tentativo si fermava a metà). Ora, se qualcosa va storto,
+  l'elenco dei file non importati dice il perché.
+
 ## 1.6 — dicembre 2026
 
 Lo **sviluppo automatico** dei DNG, tarato sulle scelte di Lightroom, anche su tante foto insieme;

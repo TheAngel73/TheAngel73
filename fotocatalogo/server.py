@@ -1590,6 +1590,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json([j.as_dict() for j in JOBS.values()])
             if u.path == "/api/duplicates":
                 return self.send_json(gestione_file.LAST)
+            return self.not_found()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self.send_json({"error": str(e)}, 500)
+
+    def do_PUT(self):
+        """Importazione di un file trascinato nella finestra: /api/upload?folder=ID&path=sotto/nome.ext&mtime=ms"""
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        left = int(self.headers.get("Content-Length") or 0)
+
+        def drain():
+            nonlocal left
+            while left > 0:
+                left -= len(self.rfile.read(min(left, CHUNK)))
+        try:
             if u.path != "/api/upload" or cat is None:
                 drain()
                 return self.send_json({"error": "Nessun catalogo aperto"}, 409)

@@ -3082,7 +3082,9 @@ async function importDrop(dt, fid) {
       try {
         const q = new URLSearchParams({folder: fid, path: it.path, mtime: it.file.lastModified || ""});
         const r = await fetch(`/api/upload?${q}`, {method: "PUT", body: it.file});
-        const d = await r.json().catch(() => ({}));
+        // una risposta che non è del motore (errore HTTP, pagina HTML) non è un file importato
+        const d = await r.json().catch(() => ({error: `risposta inattesa del motore (${r.status})`}));
+        if (!r.ok && !d.error && !d.skipped) d.error = `errore ${r.status}`;
         if (d.error) skipped.push([it.path, d.error]); else if (d.skipped) skipped.push([it.path, d.skipped]); else ok++;
       } catch (e) { skipped.push([it.path, e.message]); }
       done++; show();
