@@ -9,6 +9,8 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 - **Importazione trascinando i file** di nuovo funzionante: dalla 1.3 diceva «Importati N file»
   senza importare nulla (e al secondo tentativo si fermava a metà). Ora, se qualcosa va storto,
   l'elenco dei file non importati dice il perché.
+- Le foto spostate o rinominate con Provinia hanno subito la miniatura: prima, se Provinia l'aveva
+  cercata durante lo spostamento, restava il riquadro vuoto per qualche minuto.
 
 ## 1.6 — dicembre 2026
 

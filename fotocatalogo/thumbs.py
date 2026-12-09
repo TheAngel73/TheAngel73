@@ -108,6 +108,13 @@ def reset():
     PREFETCH.clear()
 
 
+def path_changed(photo_id):
+    """Il file della foto ha un nuovo percorso (spostato o rinominato da Provinia): se nel
+    frattempo era stato segnato «non raggiungibile» (cercato al vecchio percorso durante lo
+    spostamento), la miniatura si può fare subito invece di aspettare UNAVAILABLE_S."""
+    _unavailable.pop(photo_id, None)
+
+
 def thumb_file(cache_dir, photo_id, size, rot=0):
     suffix = f"_r{rot}" if rot else ""
     return os.path.join(cache_dir, str(photo_id % 1000).zfill(3), f"{photo_id}_{size}{suffix}.jpg")
