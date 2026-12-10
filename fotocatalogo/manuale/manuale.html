@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Manuale di Provinia</title>
+<!-- Sorgente del manuale in PDF: si rigenera con `node manuale/crea_pdf.js` (vedi SVILUPPO.md). -->
+<style>
+@font-face { font-family: "Inter"; src: url("../static/inter.woff2") format("woff2"); font-weight: 100 900; }
+:root {
+  --ink: #1d1d1f; --dim: #6e6e73; --line: #e3e3e8; --soft: #f5f5f7;
+  --accent: #2f6fbd; --accent-soft: #eaf2fc;
+}
+@page { size: A4; margin: 20mm 18mm 20mm 18mm; }
+@page :first { margin: 0; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Inter", sans-serif; font-size: 10pt; line-height: 1.5; color: var(--ink);
+  font-feature-settings: "cv11", "ss01"; background: #fff; }
+
+/* copertina */
+.cover { height: 297mm; padding: 48mm 24mm 24mm; display: flex; flex-direction: column;
+  background: linear-gradient(160deg, #1b2a3d 0%, #10161f 100%); color: #fff; page-break-after: always; }
+.cover img { width: 30mm; height: 30mm; }
+.cover h1 { font-size: 40pt; font-weight: 700; letter-spacing: -0.02em; margin: 14mm 0 2mm; line-height: 1.05; }
+.cover .sub { font-size: 15pt; font-weight: 400; color: #c3cfdd; margin: 0; }
+.cover .what { margin-top: 16mm; max-width: 120mm; font-size: 11pt; line-height: 1.6; color: #dfe6ee; }
+.cover .foot { margin-top: auto; font-size: 9pt; color: #8e9bab; display: flex; justify-content: space-between; }
+
+/* indice */
+.toc { page-break-after: always; }
+.toc ol { list-style: none; padding: 0; margin: 6mm 0 0; columns: 1; }
+.toc li { display: flex; gap: 4mm; padding: 2.2mm 0; border-bottom: 1px solid var(--line); font-size: 10.5pt; }
+.toc li span:first-child { width: 8mm; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.toc li span:last-child { color: var(--dim); margin-left: auto; font-size: 9pt; }
+
+h2 { font-size: 17pt; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 1mm; line-height: 1.2;
+  page-break-after: avoid; }
+h2 .n { color: var(--accent); margin-right: 2.5mm; font-variant-numeric: tabular-nums; }
+.lead { color: var(--dim); margin: 0 0 5mm; font-size: 10.5pt; }
+h3 { font-size: 11pt; font-weight: 650; margin: 5mm 0 1.5mm; page-break-after: avoid; }
+section { margin-bottom: 9mm; }
+section > table, .note, .win { break-inside: auto; }
+h2 + .lead, h2 { break-after: avoid; }
+section.np { page-break-before: always; }
+p { margin: 0 0 2.5mm; }
+ul { margin: 0 0 3mm; padding-left: 5mm; }
+li { margin-bottom: 1.2mm; }
+li::marker { color: var(--accent); }
+b { font-weight: 650; }
+
+kbd { font-family: "Inter", sans-serif; font-size: 8.5pt; font-weight: 550; display: inline-block; min-width: 5mm;
+  text-align: center; padding: 0.2mm 1.4mm; border: 1px solid #cfcfd6; border-bottom-width: 2px; border-radius: 1.2mm;
+  background: #fbfbfd; line-height: 1.35; white-space: nowrap; }
+.path { font-weight: 550; white-space: nowrap; }
+code { font-family: "JetBrains Mono", monospace; font-size: 8.5pt; background: var(--soft); padding: 0.2mm 1.2mm; border-radius: 1mm; }
+
+table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 9.5pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th { text-align: left; font-weight: 600; color: var(--dim); font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em;
+  border-bottom: 1.5px solid var(--ink); padding: 1.5mm 2mm 1.5mm 0; }
+td { border-bottom: 1px solid var(--line); padding: 1.8mm 3mm 1.8mm 0; vertical-align: top; }
+td:first-child { width: 42%; }
+
+.note { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 2.5mm 4mm; margin: 3mm 0 4mm;
+  border-radius: 0 1.5mm 1.5mm 0; page-break-inside: avoid; }
+.note b:first-child { color: var(--accent); }
+.warn { background: #fdf1ef; border-left-color: #c4423b; }
+.warn b:first-child { color: #c4423b; }
+
+/* finestra schematica */
+.win { border: 1px solid #c9c9d1; border-radius: 2.5mm; overflow: hidden; margin: 3mm 0 4mm; font-size: 8.5pt; page-break-inside: avoid; }
+.win .bar { background: #2b2b2e; color: #e6e6e6; padding: 1.8mm 3mm; display: flex; gap: 2.5mm; align-items: center; }
+.win .bar span { background: #3a3a3e; border-radius: 1mm; padding: 0.6mm 2mm; }
+.win .body { display: grid; grid-template-columns: 30% 1fr 26%; min-height: 46mm; background: #1c1c1e; color: #e6e6e6; }
+.win .col { padding: 2.5mm 3mm; border-right: 1px solid #333; }
+.win .col:last-child { border-right: 0; }
+.win .col b { display: block; color: #fff; margin-bottom: 1mm; }
+.win .col small { color: #a8a8ad; display: block; line-height: 1.45; }
+.win .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5mm; margin-top: 1.5mm; }
+.win .grid i { display: block; aspect-ratio: 3/2; background: linear-gradient(135deg, #3c4a5c, #24303d); border-radius: 0.8mm; }
+.win .foot { background: #2b2b2e; color: #a8a8ad; padding: 1.4mm 3mm; }
+
+/* legenda miniature */
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; margin: 2mm 0 4mm; }
+.legend div { display: flex; gap: 3mm; align-items: flex-start; page-break-inside: avoid; }
+.th { flex: none; width: 15mm; height: 11mm; border-radius: 1.2mm; background: #2a2a2d; position: relative; overflow: hidden; }
+.th::after { content: ""; position: absolute; inset: 1.6mm 1.6mm 3mm; background: linear-gradient(135deg, #5a6b80, #34414f); border-radius: .5mm; }
+.tri { position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 4mm solid; border-right: 4mm solid transparent; z-index: 1; }
+.badge { position: absolute; z-index: 1; font-size: 5.5pt; font-weight: 700; color: #fff; border-radius: .6mm; padding: 0 .8mm; line-height: 1.5; }
+.dot { position: absolute; z-index: 1; top: 1mm; left: 1mm; width: 2.2mm; height: 2.2mm; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 .5mm rgba(0,0,0,.45); }
+.strip { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 1.4mm; }
+
+.shortcuts { columns: 2; column-gap: 8mm; }
+.shortcuts table { break-inside: avoid; margin-top: 0; }
+.shortcuts h3 { margin-top: 0; }
+.shortcuts .blk { break-inside: avoid; margin-bottom: 4mm; }
+.shortcuts td:first-child { width: 44%; white-space: nowrap; }
+.shortcuts td { padding-right: 2mm; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <img src="../static/icona.png" alt="">
+  <h1>Provinia</h1>
+  <p class="sub">Manuale d'uso · versione <span id="ver">1.6</span></p>
+  <p class="what">Il catalogo foto per Mac che prende il posto della Libreria di Lightroom: cartelle del NAS,
+    raccolte, parole chiave, etichette, ricerca, sviluppo dei DNG e scambio con Photoshop. In queste pagine,
+    tutte le funzioni spiegate in breve.</p>
+  <div class="foot"><span>Provinia per Mac con processore Apple</span><span id="data"></span></div>
+</div>
+
+<div class="toc">
+  <h2>Indice</h2>
+  <ol>
+    <li><span>1</span>Per cominciare<span>installazione, principi, la finestra</span></li>
+    <li><span>2</span>Passare da Lightroom e tornarci<span>importare ed esportare il catalogo</span></li>
+    <li><span>3</span>Organizzare le foto<span>raccolte, parole chiave, etichette, pile</span></li>
+    <li><span>4</span>Cercare e filtrare<span>ricerca, filtri, mappa dei luoghi</span></li>
+    <li><span>5</span>La vista ingrandita<span>zoom, foto vicine, video</span></li>
+    <li><span>6</span>Sviluppo dei DNG<span>cursori, Auto, più foto insieme</span></li>
+    <li><span>7</span>Lavorare con Photoshop e le altre app<span>Apri, trascinare, anteprime aggiornate</span></li>
+    <li><span>8</span>Gestire i file<span>importare, spostare, rinominare, eliminare, convertire</span></li>
+    <li><span>9</span>Esportare<span>JPEG, raccolte, Lightroom</span></li>
+    <li><span>10</span>Il NAS e la sincronizzazione<span>foto nuove, mancanti, NAS scollegato</span></li>
+    <li><span>11</span>Come leggere le miniature<span>i segni sulle foto</span></li>
+    <li><span>12</span>Cataloghi, password e backup<span>più cataloghi, protezione</span></li>
+    <li><span>13</span>Scorciatoie da tastiera<span>tutte in una pagina</span></li>
+  </ol>
+</div>
+
+<section>
+  <h2><span class="n">1</span>Per cominciare</h2>
+  <p class="lead">Provinia cataloga le foto che stanno sul NAS, senza importarle né copiarle.</p>
+
+  <div class="note"><b>Le foto non vengono mai toccate senza che tu lo chieda.</b> Provinia legge i file sul NAS;
+    li rinomina, sposta, converte o elimina solo su tua richiesta, e sempre con una conferma. Raccolte, parole
+    chiave ed etichette stanno nel catalogo, sul Mac, in <span class="path">Documenti › Provinia</span>.</div>
+
+  <h3>Installare</h3>
+  <ul>
+    <li>Scarica <code>Provinia-…-AppleSilicon.zip</code> dalla pagina <b>Releases</b> su GitHub, aprilo e trascina
+      <b>Provinia.app</b> in Applicazioni.</li>
+    <li>La prima volta macOS avvisa che non può verificare lo sviluppatore: apri <span class="path">Impostazioni di
+      Sistema › Privacy e sicurezza</span> e fai clic su <b>Apri comunque</b>. Serve solo una volta.</li>
+    <li>In alternativa si costruisce dal codice con un doppio clic su <b>Crea app.command</b> (è anche il modo per
+      aggiornarla). Il catalogo non viene toccato.</li>
+    <li>Serve un Mac con processore Apple (M1 o successivi), macOS 12.3 o più recente e il NAS montato nel Finder.</li>
+  </ul>
+
+  <h3>La finestra</h3>
+  <div class="win">
+    <div class="bar"><span>Catalogo principale ▾</span><span>Libreria ▾</span><span>Cerca…</span><span>Filtri</span><span>Esporta</span><span>Luogo</span></div>
+    <div class="body">
+      <div class="col"><b>Barra a sinistra</b><small>Catalogo: tutte le foto, importazione recente, da convertire,
+        da rinominare, video, scartate, file mancanti<br>Raccolte e set<br>Cartelle del NAS<br>Parole chiave</small></div>
+      <div class="col"><b>Griglia</b><small>Le foto della vista scelta a sinistra. Si ingrandiscono con il cursore in
+        alto a destra.</small><div class="grid"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="col"><b>Pannello informazioni</b><small>Anteprima, nome, raccolte della foto, parole chiave,
+        etichetta, dati di scatto, posizione, sviluppo dei DNG</small></div>
+    </div>
+    <div class="foot">Barra in basso: lavori in corso (sincronizzazione, miniature, dati delle foto) con Interrompi</div>
+  </div>
+  <ul>
+    <li>Quasi tutto si fa anche dal <b>tasto destro</b>: su foto, raccolte, cartelle e parole chiave compare il menu delle azioni possibili.</li>
+    <li>Le stesse azioni sono nei menu dell'app in alto: <b>Libreria</b>, <b>Modifica</b>, <b>Foto</b>, <b>Vista</b>.</li>
+    <li>La barra a sinistra si allarga trascinandone il bordo; doppio clic sul bordo per la larghezza normale.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">2</span>Passare da Lightroom e tornarci</h2>
+  <p class="lead">Il catalogo di Lightroom viene solo letto: puoi continuare a usarlo finché non sei sicuro.</p>
+
+  <h3>Importare il catalogo di Lightroom</h3>
+  <ul>
+    <li>Chiudi Lightroom, poi in Provinia <span class="path">Libreria › Importa catalogo Lightroom…</span> e scegli il file <code>.lrcat</code>.</li>
+    <li>Arrivano cartelle, raccolte, set, parole chiave, etichette e bandierine. Le <b>raccolte smart</b> no: si ricreano con ricerca e filtri.</li>
+    <li>Se il NAS ora ha un nome diverso (pallino rosso accanto alla cartella): <span class="path">Libreria › Cambia percorso del NAS…</span></li>
+    <li>Poi fai clic su <b>⟳</b> accanto a ogni cartella: Sincronizza legge dimensioni e date dei file e trova le foto aggiunte dopo.</li>
+    <li>Facoltativo: <span class="path">Libreria › Genera anteprime della vista</span> crea in anticipo tutte le miniature (con tante foto, meglio di sera).</li>
+    <li>Ripetere l'importazione non crea doppioni.</li>
+  </ul>
+
+  <h3>Riportare il lavoro in Lightroom</h3>
+  <ul>
+    <li>In Lightroom crea un catalogo nuovo e aggiungi le stesse cartelle del NAS, poi chiudi Lightroom.</li>
+    <li>In Provinia <span class="path">Esporta › Nel catalogo Lightroom…</span>: dopo una copia di sicurezza del <code>.lrcat</code>,
+      riporta etichette, bandierine, rotazioni, parole chiave, raccolte e set.</li>
+    <li>Aggiunge e aggiorna, non toglie. Le regolazioni di sviluppo stanno già nei DNG: in Lightroom
+      <span class="path">Metadati › Leggi metadati dal file</span>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">3</span>Organizzare le foto</h2>
+  <p class="lead">Raccolte, parole chiave ed etichette stanno nel catalogo: i file restano come sono.</p>
+  <table>
+    <tr><th>Cosa</th><th>Come</th></tr>
+    <tr><td>Nuova raccolta / nuovo set</td><td><b>＋</b> / <b>▤</b> accanto a «Raccolte», oppure <kbd>⌘</kbd><kbd>N</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd></td></tr>
+    <tr><td>Aggiungere foto a una raccolta</td><td>trascinale sulla raccolta, oppure <kbd>C</kbd>. Una foto può stare in quante raccolte vuoi</td></tr>
+    <tr><td>Togliere foto dalla raccolta aperta</td><td><kbd>⌫</kbd> (senza conferma: <kbd>⌘</kbd><kbd>Z</kbd> per ripensarci)</td></tr>
+    <tr><td>Spostare una raccolta in un set</td><td>trascinala sul set; sul titolo «Raccolte» per riportarla al primo livello</td></tr>
+    <tr><td>Parole chiave</td><td><kbd>⌘</kbd><kbd>K</kbd> o il campo nel pannello informazioni</td></tr>
+    <tr><td>Etichette colore</td><td><kbd>6</kbd> rosso · <kbd>7</kbd> giallo · <kbd>8</kbd> verde · <kbd>9</kbd> blu (di nuovo per toglierla)</td></tr>
+    <tr><td>Bandierine</td><td><kbd>P</kbd> scelta · <kbd>X</kbd> scartata · <kbd>U</kbd> nessuna</td></tr>
+    <tr><td>Ruotare</td><td><kbd>⌘</kbd><kbd>←</kbd> / <kbd>⌘</kbd><kbd>→</kbd>. Salvata nel catalogo, il file non cambia (come in Lightroom)</td></tr>
+    <tr><td>Annullare e ripetere</td><td><kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd>, fino a 50 operazioni, anche rinomine e spostamenti di file. Si torna dove era stata fatta, con le foto selezionate</td></tr>
+    <tr><td>Ritrovare le foto scelte in un'altra vista</td><td>seleziona le foto e apri un'altra cartella o raccolta: restano selezionate quelle presenti anche lì</td></tr>
+  </table>
+
+  <h3>JPG e RAW con lo stesso nome</h3>
+  <ul>
+    <li>Nella stessa cartella si vedono come <b>una foto sola</b> (il JPG), con le etichette <b>JPG DNG</b> in basso.</li>
+    <li>Nella vista ingrandita <kbd>V</kbd> o il pulsante JPG/DNG passa dall'uno all'altro.</li>
+    <li>Etichette, bandierine, raccolte, parole chiave, rotazione, rinomina, spostamento ed eliminazione valgono
+      per tutti e due; Apri ed esportazione per quello mostrato.</li>
+    <li>File con lo stesso nome in cartelle diverse restano separati. Si disattiva con <span class="path">Libreria › JPG e RAW insieme</span>.</li>
+  </ul>
+
+  <h3>Pile (nelle raccolte)</h3>
+  <ul>
+    <li>Seleziona il JPG di un montaggio e le foto di partenza, poi <kbd>⌘</kbd><kbd>G</kbd> (o tasto destro › Crea pila):
+      nella raccolta resta la copertina, con il numero di foto.</li>
+    <li>Le foto della pila sono nel pannello e nella barra in basso della vista ingrandita; dal tasto destro
+      <b>Usa come copertina</b> e <b>Sciogli pila</b>. Nelle cartelle e nelle altre raccolte le foto si vedono normalmente.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">4</span>Cercare e filtrare</h2>
+  <p class="lead">Ricerca e filtri valgono per la vista aperta: cartella, raccolta o tutte le foto.</p>
+  <ul>
+    <li><b>Ricerca</b> (<kbd>⌘</kbd><kbd>F</kbd>): nome del file, parola chiave, cartella, luogo («Napoli», «Piemonte»), fotocamera o obiettivo («D610», «tamron»).</li>
+    <li><b>Filtri</b>: etichetta, bandierina, formato, anno, sviluppo dei DNG (modificati o no) e dati di scatto
+      (fotocamera, obiettivo, focale, apertura, tempo, ISO), ognuno con il numero di foto. I filtri attivi
+      compaiono sotto il titolo con la ✕ per toglierli.</li>
+    <li><b>Mappa dei luoghi</b> (pulsante <b>Luogo</b> o <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>): i punti in cui sono state scattate le foto
+      della vista. Clic su un cerchio per le sue foto, <kbd>⇧</kbd> + trascina per un'area, oppure «Mostra le foto di quest'area».
+      Funziona senza internet.</li>
+    <li>Nel pannello informazioni la riga <b>Posizione</b> mostra la località (clic: tutte le foto di quel luogo), «Sulla mappa» e «Apri in Mappe».</li>
+    <li>Le posizioni e i dati di scatto delle foto già in catalogo si leggono una volta, in background («Dati delle foto» nella barra in basso).</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">5</span>La vista ingrandita</h2>
+  <table>
+    <tr><th>Cosa</th><th>Come</th></tr>
+    <tr><td>Aprire e chiudere</td><td>doppio clic, <kbd>Spazio</kbd> o <kbd>Invio</kbd>; <kbd>Esc</kbd> o doppio clic per tornare alla griglia</td></tr>
+    <tr><td>Foto precedente e successiva</td><td><kbd>←</kbd> <kbd>→</kbd>, oppure la freccia accanto alla foto</td></tr>
+    <tr><td>Zoom</td><td>clic o <kbd>Z</kbd>: adatta ↔ 100% · rotellina o pizzico · <kbd>+</kbd> <kbd>−</kbd> · trascina per spostarti</td></tr>
+    <tr><td>Saltare a una foto vicina</td><td>porta il mouse sulla barra in basso: compare la striscia delle foto vicine</td></tr>
+    <tr><td>Schiarire o scurire per vedere meglio</td><td>cursore ☀ in basso, da −3 a +3 EV: solo a video, il file non cambia. Doppio clic per azzerare</td></tr>
+    <tr><td>Video</td><td>MP4, MOV e M4V si riproducono qui (<kbd>Spazio</kbd> avvia e ferma); gli altri formati si aprono con l'app predefinita</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">6</span>Sviluppo dei DNG</h2>
+  <p class="lead">I cursori del pannello Base di Camera Raw, dentro Provinia. Solo per i DNG.</p>
+
+  <ul>
+    <li>Selezionando un DNG, il pannello informazioni ha la sezione <b>Sviluppo</b>: colore o bianco e nero, bilanciamento
+      del bianco, temperatura e tinta, esposizione, contrasto, luci, ombre, bianchi, neri, texture, chiarezza,
+      rimozione foschia, vividezza e saturazione.</li>
+    <li><b>Modo Sviluppo</b>: nella vista ingrandita <kbd>D</kbd> o il pulsante <b>Sviluppa</b> mostra la foto grande, sviluppata
+      davvero dal RAW, con i cursori a destra. <kbd>←</kbd> <kbd>→</kbd> passano alle altre foto, <kbd>Esc</kbd> o <kbd>D</kbd> escono.</li>
+    <li>Le regolazioni si salvano <b>dentro il DNG</b>, con i nomi di Camera Raw, 4 secondi dopo l'ultima modifica:
+      aprendo la foto in Photoshop i cursori sono già lì, e viceversa. I pixel del RAW non vengono toccati.</li>
+    <li>Clic sul numero di un cursore per scrivere il valore (<kbd>↑</kbd> <kbd>↓</kbd> di un passo, con <kbd>⇧</kbd> di dieci, <kbd>Tab</kbd> al successivo);
+      doppio clic sul nome per azzerarlo. <kbd>⌘</kbd><kbd>Z</kbd> annulla.</li>
+    <li>Lo sviluppo è di macOS (Core Image), non di Adobe: la resa è simile a Camera Raw, non identica.</li>
+  </ul>
+
+  <h3>Auto e bilanciamento automatico</h3>
+  <ul>
+    <li><b>Auto</b>: esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati dalla foto, tarati
+      sull'«Auto» di Lightroom. Pensato anche per il palco: l'esposizione segue le parti illuminate e il fondo nero resta nero.</li>
+    <li><b>Bilanciamento Auto</b>: la voce «Auto» del menu Bilanciamento calcola temperatura e tinta.</li>
+    <li>Sulle foto quasi nere, come in Lightroom, l'Auto schiarisce troppo: lì conviene regolare a mano.</li>
+  </ul>
+
+  <h3>Tante foto insieme</h3>
+  <ul>
+    <li>Con più foto selezionate il pannello a destra ha la sezione <b>Sviluppo</b>: Auto, Bilanciamento auto,
+      Incolla impostazioni e Reimposta, su tutti i DNG della selezione (anche i DNG accorpati ai JPG).</li>
+    <li>Le stesse voci sono nel tasto destro › <b>Sviluppo</b>. Su tante foto il lavoro va in background e <kbd>⌘</kbd><kbd>Z</kbd> annulla tutto insieme.</li>
+    <li><b>Copia</b> <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> e <b>Incolla</b> <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> le impostazioni da una foto alle altre.</li>
+    <li>Con JPG e DNG accorpati, nella vista ingrandita passa al DNG con <kbd>V</kbd>, poi <kbd>D</kbd>.</li>
+  </ul>
+  <div class="note"><b>Nelle miniature.</b> I DNG regolati hanno il segno a cursori in alto a destra, e nei Filtri c'è
+    «Sviluppo dei DNG: Modificati / Non modificati». Le esportazioni in JPEG applicano lo sviluppo.</div>
+</section>
+
+<section>
+  <h2><span class="n">7</span>Lavorare con Photoshop e le altre app</h2>
+  <table>
+    <tr><th>Cosa</th><th>Come</th></tr>
+    <tr><td>Aprire con l'app predefinita</td><td><kbd>⌘</kbd><kbd>E</kbd>, oppure tasto destro › <b>Apri</b></td></tr>
+    <tr><td>Aprire con un'altra app</td><td>tasto destro › <b>Apri con</b> (le app per quel tipo di file, o <b>Altra app…</b>)</td></tr>
+    <tr><td>Mostrare il file</td><td><kbd>⌘</kbd><kbd>R</kbd>: Mostra nel Finder</td></tr>
+    <tr><td>Portare foto in un'altra app</td><td>trascinale sull'icona dell'app, sulla scrivania o in Mail: viene usata una <b>copia</b> o il file originale, mai spostato</td></tr>
+    <tr><td>Copiare e incollare</td><td><kbd>⌘</kbd><kbd>C</kbd> sulle foto, poi <kbd>⌘</kbd><kbd>V</kbd> nel Finder, in Mail, Messaggi o Photoshop</td></tr>
+  </table>
+  <div class="note"><b>Anteprime sempre aggiornate.</b> Una foto aperta con Apri / Apri con, o trascinata su un'app,
+    ritoccata e salvata: tornando a Provinia la miniatura e la foto grande si aggiornano da sole (anche i DNG regolati in
+    Camera Raw). Per le foto modificate in altro modo: tasto destro › <b>Aggiorna anteprima</b>.</div>
+</section>
+
+<section>
+  <h2><span class="n">8</span>Gestire i file</h2>
+  <p class="lead">Le operazioni sui file del NAS chiedono sempre conferma e si possono annullare, tranne eliminazioni e conversioni.</p>
+  <table>
+    <tr><th>Cosa</th><th>Come</th></tr>
+    <tr><td>Importare dal Mac</td><td>trascina file o cartelle dal Finder su una cartella della barra a sinistra (o sulla griglia della cartella aperta): vengono <b>copiati</b> sul NAS e catalogati</td></tr>
+    <tr><td>Spostare</td><td>trascina le foto su una cartella, oppure tasto destro › <b>Sposta in…</b>. Il <code>.xmp</code> segue la foto; raccolte ed etichette restano</td></tr>
+    <tr><td>Rinominare una foto</td><td>clic sul nome della foto già selezionata, <kbd>F2</kbd> o clic sul nome nel pannello. <kbd>Invio</kbd> conferma, <kbd>Esc</kbd> annulla</td></tr>
+    <tr><td>Rinominare con nome e numero</td><td>più foto e <kbd>F2</kbd>: prefisso, numero, cifre, ordine, con anteprima dei nuovi nomi. <span class="path">Catalogo › Da rinominare</span> mostra i nomi della fotocamera</td></tr>
+    <tr><td>Cartelle</td><td>tasto destro su una cartella: Nuova cartella, Rinomina, Elimina cartella vuota</td></tr>
+    <tr><td>Eliminare dal disco</td><td><kbd>⌘</kbd><kbd>⌫</kbd>, con conferma. Sul NAS i file vanno nel cestino di rete, se attivo</td></tr>
+    <tr><td>Eliminare tutte le scartate</td><td><span class="path">Libreria › Elimina dal disco tutte le scartate…</span> o <span class="path">Catalogo › Scartate</span></td></tr>
+    <tr><td>Trovare i duplicati</td><td><span class="path">Libreria › Trova duplicati…</span>: stesso contenuto, anche con nomi diversi. Proposta di quale copia tenere; raccolte ed etichette si riuniscono su quella</td></tr>
+    <tr><td>Convertire</td><td>tasto destro › <b>Converti…</b> o <span class="path">Catalogo › Da convertire</span>: RAW → DNG (serve Adobe DNG Converter), PNG, TIFF, WebP… → JPEG. Il nuovo file prende il posto dell'originale nel catalogo; l'originale viene cancellato</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">9</span>Esportare</h2>
+  <ul>
+    <li><b>In JPEG</b>: <kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd> per le foto selezionate, oppure <b>Esporta</b> › la vista aperta, oppure tasto destro su
+      cartella o raccolta. Bordo lungo, larghezza, altezza o dimensioni originali; qualità; posizione GPS da togliere a scelta.
+      Rotazione e sviluppo dei DNG applicati, dati EXIF mantenuti.</li>
+    <li><b>Raccolta così com'è</b> (tasto destro su raccolta o set › <b>Salva raccolta…</b>): copia i file originali in una
+      cartella, ricreando la struttura di set e raccolte. Comodo per passare le foto a qualcuno.</li>
+    <li><b>Nel catalogo Lightroom</b>: vedi il capitolo 2.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">10</span>Il NAS e la sincronizzazione</h2>
+  <ul>
+    <li><b>All'apertura</b> parte una sincronizzazione rapida, in background: trova foto nuove, cancellate e tornate al loro posto
+      nelle cartelle cambiate. In qualsiasi momento: <b>⟳</b> accanto a una cartella, o tasto destro › <b>Sincronizza</b>,
+      che ricontrolla tutti i file, anche quelli modificati.</li>
+    <li><b>NAS scollegato</b>: pallino rosso accanto alla cartella e sulle sue foto, con le miniature attenuate. Si vede subito,
+      anche in una raccolta, quali foto si possono aprire. Torna tutto normale da solo quando il NAS si ricollega.</li>
+    <li><b>File cancellati</b>: le foto che non esistono più hanno l'etichetta <b>⚠ mancante</b>. Provinia controlla le foto sullo
+      schermo e di nuovo quando torni alla finestra. Si tolgono dal catalogo da <span class="path">Catalogo › File mancanti</span>.</li>
+    <li><b>Miniature</b>: create la prima volta che una foto compare, poi restano in cache; quelle delle pagine successive si
+      preparano in anticipo mentre guardi.</li>
+  </ul>
+</section>
+
+<section class="np">
+  <h2><span class="n">11</span>Come leggere le miniature</h2>
+  <div class="legend">
+    <div><span class="th"><span class="tri" style="color:#3fb950"></span></span><span><b>Triangolino verde</b>: JPEG o HEIC</span></div>
+    <div><span class="th"><span class="tri" style="color:#e3b341"></span></span><span><b>Giallo</b>: PSD</span></div>
+    <div><span class="th"><span class="tri" style="color:#e5484d"></span></span><span><b>Rosso</b>: RAW proprietario (ARW, NEF, CR2…) da convertire in DNG</span></div>
+    <div><span class="th"><span class="tri" style="color:#8e8e93"></span></span><span><b>Grigio</b>: PNG, TIFF, WebP… da convertire in JPEG</span></div>
+    <div><span class="th"><span class="tri" style="color:#a371f7"></span></span><span><b>Viola</b>: JPG e RAW con lo stesso nome, visti insieme</span></div>
+    <div><span class="th"><span class="tri" style="color:#4a90e2"></span></span><span><b>Blu</b>: pila, con il numero di foto. I DNG singoli non hanno triangolino</span></div>
+    <div><span class="th"><span class="strip" style="background:#e5484d"></span></span><span><b>Striscia colorata in basso</b>: l'etichetta colore</span></div>
+    <div><span class="th"><span class="badge" style="top:1mm;right:1mm;background:#3a3a3e">⚙</span></span><span><b>Segno a cursori</b> in alto a destra: DNG con regolazioni di sviluppo. <b>⚑</b>: foto scelta</span></div>
+    <div><span class="th"><span class="dot"></span></span><span><b>Pallino rosso</b> e miniatura attenuata: il NAS di questa foto non è collegato</span></div>
+    <div><span class="th"><span class="badge" style="top:1mm;left:1mm;background:#c4423b">⚠ mancante</span></span><span><b>⚠ mancante</b>: il file non esiste più</span></div>
+    <div><span class="th"><span class="badge" style="top:1mm;left:1mm;background:#3a3a3e">▶ MOV</span></span><span><b>▶ MOV, MP4…</b>: video (tutti in <span class="path">Catalogo › Video</span>)</span></div>
+    <div><span class="th" style="opacity:.45"></span><span><b>Foto sbiadita con il nome barrato</b>: scartata</span></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">12</span>Cataloghi, password e backup</h2>
+  <ul>
+    <li>Come in Lightroom puoi avere più cataloghi, tutti in <span class="path">Documenti › Provinia</span>. Si cambia dal pulsante con il nome
+      del catalogo in alto a sinistra, o <kbd>⌥</kbd><kbd>⌘</kbd><kbd>O</kbd>; dallo stesso menu si sceglie quale aprire all'avvio.</li>
+    <li><b>Catalogo protetto</b>: alla creazione, o dopo con «Proteggi con password…». È un'immagine disco cifrata
+      (AES-256 di macOS): finché è bloccato, raccolte, parole chiave e miniature non sono leggibili. Si blocca cambiando catalogo,
+      chiudendo l'app o con <kbd>⌘</kbd><kbd>L</kbd>.</li>
+    <li>La password protegge il catalogo, non le foto sul NAS.</li>
+    <li><b>Backup</b>: basta copiare la cartella <span class="path">Documenti › Provinia</span> con l'app chiusa, o lasciare fare a Time Machine.
+      La cartella <code>miniature</code> si può anche cancellare: viene ricreata.</li>
+  </ul>
+  <div class="note warn"><b>Attenzione.</b> Se dimentichi la password di un catalogo protetto, il catalogo non è recuperabile.</div>
+</section>
+
+<section class="np">
+  <h2><span class="n">13</span>Scorciatoie da tastiera</h2>
+  <p class="lead">Nell'app anche <span class="path">Aiuto › Scorciatoie da tastiera</span> (<kbd>⌘</kbd><kbd>/</kbd>).</p>
+  <div class="shortcuts">
+    <div class="blk"><h3>Selezione e vista</h3><table>
+      <tr><td><kbd>⌘</kbd><kbd>A</kbd> / <kbd>⌘</kbd><kbd>D</kbd></td><td>Seleziona tutto / Deseleziona</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>F</kbd></td><td>Cerca</td></tr>
+      <tr><td><kbd>Spazio</kbd> <kbd>Invio</kbd></td><td>Vista ingrandita</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Foto precedente / successiva</td></tr>
+      <tr><td><kbd>Z</kbd></td><td>Zoom adatta ↔ 100%</td></tr>
+      <tr><td><kbd>V</kbd></td><td>Passa tra JPG e DNG</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>−</kbd></td><td>Miniature più grandi / piccole</td></tr>
+      <tr><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd></td><td>Mappa dei luoghi</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Chiudi vista, pannello o menu</td></tr>
+    </table></div>
+    <div class="blk"><h3>Organizzare</h3><table>
+      <tr><td><kbd>6</kbd> <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd></td><td>Etichetta rossa, gialla, verde, blu</td></tr>
+      <tr><td><kbd>P</kbd> <kbd>X</kbd> <kbd>U</kbd></td><td>Scelta, scartata, nessuna bandierina</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Aggiungi a una raccolta</td></tr>
+      <tr><td><kbd>⌫</kbd></td><td>Togli dalla raccolta aperta</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>K</kbd></td><td>Parole chiave</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>G</kbd></td><td>Crea pila</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>←</kbd> / <kbd>⌘</kbd><kbd>→</kbd></td><td>Ruota a sinistra / destra</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>N</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd></td><td>Nuova raccolta / nuovo set</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></td><td>Annulla / Ripeti</td></tr>
+    </table></div>
+    <div class="blk"><h3>File e altre app</h3><table>
+      <tr><td><kbd>⌘</kbd><kbd>E</kbd></td><td>Apri</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>R</kbd></td><td>Mostra nel Finder</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>C</kbd></td><td>Copia le foto negli appunti</td></tr>
+      <tr><td><kbd>F2</kbd></td><td>Rinomina</td></tr>
+      <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd></td><td>Esporta in JPEG</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>⌫</kbd></td><td>Elimina dal disco</td></tr>
+    </table></div>
+    <div class="blk"><h3>Sviluppo</h3><table>
+      <tr><td><kbd>D</kbd></td><td>Modo Sviluppo (nella vista ingrandita)</td></tr>
+      <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd></td><td>Copia impostazioni</td></tr>
+      <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></td><td>Incolla impostazioni</td></tr>
+    </table></div>
+    <div class="blk"><h3>Cataloghi</h3><table>
+      <tr><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>O</kbd></td><td>Cambia catalogo</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>L</kbd></td><td>Blocca catalogo protetto</td></tr>
+      <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>I</kbd></td><td>Importa catalogo Lightroom</td></tr>
+      <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd></td><td>Aggiungi cartella di foto</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<script>
+  // versione e data riempite da crea_pdf.js (o lasciate così aprendo il file nel browser)
+  const p = new URLSearchParams(location.search);
+  if (p.get("v")) document.getElementById("ver").textContent = p.get("v");
+  document.getElementById("data").textContent = p.get("d") || "";
+</script>
+</body>
+</html>

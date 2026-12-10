@@ -323,6 +323,13 @@ del testo se si sta scrivendo (`fc.undoHere()`). La navigazione non entra nel re
   4. controllare con `gh api …/git/refs/tags` e che lo zip sia allegato; riallineare il ramo
      (`git merge --ff-only origin/main`).
 
+## Manuale in PDF
+
+`Manuale di Provinia.pdf` (per chi usa l'app, breve) si scrive in `manuale/manuale.html` e si crea
+con `node manuale/crea_pdf.js` (Playwright con Chromium; per unire la copertina servono `pdfunite`
+o `pypdf`). Versione e mese vengono da `VERSIONE` e dalla data. Ad ogni rilascio: aggiornare il
+manuale se le funzioni sono cambiate e rigenerare il PDF.
+
 ## Come provare le modifiche
 
 Si sviluppa su **Linux** senza Mac: tutto si prova tranne gli strumenti di macOS e lo Swift (che
