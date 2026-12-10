@@ -336,7 +336,10 @@ class Catalog:
 
     def _apply_changes(self, updates, commit=True):
         """File cambiati (es. salvati di nuovo da Photoshop): dimensioni, dati di scatto e
-        regolazioni si rileggono. updates: (size, mtime, id, capture_time, percorso, ext)."""
+        regolazioni si rileggono. updates: (size, mtime, id, capture_time, percorso, ext).
+        Un DNG regolato in Camera Raw / Photoshop non sempre ha l'anteprima incorporata aggiornata
+        (restava la foto scura di prima): da qui in poi le sue miniature si sviluppano dal RAW
+        con le regolazioni scritte nel file (devp), come quelle regolate in Provinia."""
         if not updates:
             return
         with self.write_lock:
@@ -344,9 +347,10 @@ class Catalog:
                 ex = read_meta(full, ext)
                 self.db.execute("""UPDATE photos SET size=?, mtime=?, missing=0, capture_time=?,
                                    width=COALESCE(?, width), height=COALESCE(?, height),
-                                   orientation=COALESCE(?, orientation), shot_read=0, dev=NULL WHERE id=?""",
+                                   orientation=COALESCE(?, orientation), shot_read=0, dev=NULL,
+                                   devp=CASE WHEN ?='dng' THEN 1 ELSE devp END WHERE id=?""",
                                 (size, mtime, cap or ex.get("capture"), ex.get("width"), ex.get("height"),
-                                 ex.get("orientation"), pid))
+                                 ex.get("orientation"), (ext or "").lower(), pid))
             if commit:
                 self.db.commit()
 

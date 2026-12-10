@@ -13,6 +13,9 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   cercata durante lo spostamento, restava il riquadro vuoto per qualche minuto.
 - Le foto spostate trascinandole su una cartella non rifanno più la miniatura qualche minuto dopo:
   la 1.6 le credeva modificate perché la data del file, sul NAS, perdeva i decimali.
+- Un DNG regolato in Photoshop (Camera Raw) e salvato: tornando a Provinia miniatura e foto grande
+  mostrano le nuove regolazioni. Prima restava la foto vecchia, perché Photoshop non sempre
+  aggiorna l'anteprima dentro il DNG: ora Provinia la sviluppa lei dal RAW.
 - Sincronizza su foto importate da Lightroom e mai sincronizzate registra dimensione e data senza
   rifare le miniature (la 1.6 le avrebbe rifatte tutte).
 

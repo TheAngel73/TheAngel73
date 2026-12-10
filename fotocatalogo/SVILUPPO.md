@@ -190,6 +190,9 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
 - **Confronto dei file** (`catalog.file_state`): data con 1 s di tolleranza (spostando sul NAS si
   perdono i decimali e il file sembrava cambiato) e, se il catalogo non aveva dimensione o data
   (foto da Lightroom), solo registrazione («fill»), senza rileggere né buttare miniature.
+- **DNG cambiati in altre app**: `_apply_changes` mette `devp=1`, perché Camera Raw / Photoshop non
+  sempre aggiorna l'anteprima incorporata; le miniature si sviluppano dal RAW con le regolazioni del
+  file (`thumbs._dev_values`).
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa
