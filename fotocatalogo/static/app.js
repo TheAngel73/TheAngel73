@@ -40,14 +40,18 @@ const store = {
   set(k, v) { try { localStorage.setItem(skey(k), JSON.stringify(v)); } catch {} },
 };
 // Larghezza dei pannelli laterali: si trascina il bordo, doppio clic torna alla misura normale.
-// Vale per tutti i cataloghi (localStorage diretto, non store). Alla griglia restano almeno 420 px.
+// Vale per tutti i cataloghi (localStorage diretto, non store). Alla griglia restano almeno 420 px
+// (560 se la finestra è stretta).
 function panelResize(gripSel, panelSel, prop, key, MIN, DEF, MAXW, dir) {
   const grip = $(gripSel), lay = $("#layout");
   const other = () => prop === "--side-w" ? $("#info").getBoundingClientRect().width : $("#sidebar").getBoundingClientRect().width;
-  const max = () => Math.max(MIN, Math.min(MAXW, innerWidth - other() - 420));
+  // finestra stretta (sotto i 1200 px): pannelli un po' più sottili e più spazio alla griglia
+  const narrow = () => innerWidth < 1200;
+  const min = () => narrow() ? Math.round(MIN * .85) : MIN;
+  const max = () => Math.max(min(), Math.min(MAXW, innerWidth - other() - (narrow() ? 560 : 420)));
   const stored = () => { try { return +localStorage.getItem(key) || DEF; } catch { return DEF; } };
   const set = (w, save) => {
-    w = Math.round(Math.max(MIN, Math.min(max(), w)));
+    w = Math.round(Math.max(min(), Math.min(max(), w)));
     lay.style.setProperty(prop, w + "px");
     if (save) try { localStorage.setItem(key, String(w)); } catch {}
   };
@@ -137,7 +141,12 @@ async function loadPage(p) {
     for (const it of data.items) { VERS.set(it.id, it.v); if (it.p) PAIR.set(it.id, it.p); else PAIR.delete(it.id);
       if (it.s) STACK.set(it.id, it.s); else STACK.delete(it.id); }
     S.pages.set(p, data.items);
-    $("#view-count").textContent = `· ${data.total.toLocaleString("it-IT")} ${S.scope === "video" ? "video" : "foto"}`;
+    // le coppie JPG + RAW contano come una foto: se i file sono di più lo dice, così il numero
+    // torna con quello della barra laterale (che conta i file)
+    const vc = $("#view-count"), nf = data.files || data.total;
+    vc.textContent = `· ${data.total.toLocaleString("it-IT")} ${S.scope === "video" ? "video" : "foto"}` +
+      (nf > data.total ? ` (${nf.toLocaleString("it-IT")} file)` : "");
+    vc.title = nf > data.total ? `${(nf - data.total).toLocaleString("it-IT")} coppie JPG + RAW con lo stesso nome contano come una foto sola` : "";
     layout();
   } catch (e) { toast(e.message, true); }
   finally { S.loading.delete(p); }
@@ -165,6 +174,9 @@ function emptyMessage() {
   const f = activeFilters();
   if (f.length) return `Nessuna foto corrisponde ${f.length > 1 ? "ai filtri" : "al filtro"}: <b>${f.map(x => esc(x.text)).join(" · ")}</b>.
     <br><button class="primary" data-clear-filters>Togli i filtri</button>`;
+  const [k, v] = S.scope.split(":");
+  const c = k === "collection" && S.tree && S.tree.collections.find(c => c.id == v);
+  if (c && !c.set) return `La raccolta «${esc(c.name)}» è vuota.<br>Per aggiungere foto trascinale dalla griglia sul suo nome qui a sinistra,<br>oppure selezionale e premi <b>C</b>.`;
   return "Nessuna foto in questa vista.";
 }
 space.addEventListener("click", e => { if (e.target.closest("[data-clear-filters]")) clearFilters(); });
@@ -317,8 +329,8 @@ function makeCell(it, i) {
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
-    ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
-    ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
+    ${it.d ? `<span class="devmark${it.f ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
+    ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : it.f === -1 ? `<span class="flag rej" title="Scartata">${ICON.x}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
   const img = el.querySelector("img");
   if (!img) return el;
@@ -698,12 +710,24 @@ async function addToCollection(cid, ids) {
 }
 function rememberColl(cid) { store.set("recentColl", [cid, ...store.get("recentColl", []).filter(x => x !== cid)].slice(0, 8)); }
 
+// due raccolte (o set) con lo stesso nome nello stesso set non si distinguerebbero: il nome va cambiato
+function collNameCheck(form, exceptId = null) {
+  const msg = form.querySelector(".name-dup");
+  const chk = () => {
+    const name = form.name.value.trim().toLocaleLowerCase("it"), par = +form.parent.value || null;
+    const dup = name && S.tree.collections.find(c => c.id !== exceptId && (c.parent || null) === par && c.name.trim().toLocaleLowerCase("it") === name);
+    const t = dup ? `In questo set c'è già ${dup.set ? "un set" : "una raccolta"} con questo nome: scegline un altro.` : "";
+    form.name.setCustomValidity(t); msg.textContent = t; msg.hidden = !t;
+  };
+  form.name.addEventListener("input", chk); form.parent.addEventListener("change", chk); chk();
+}
 async function newCollection(isSet, ids = [], parentOverride) {
   const parent = parentOverride !== undefined ? parentOverride : (() => { const [k, v] = S.scope.split(":"); const c = k === "collection" && S.tree.collections.find(c => c.id == v); return c ? (c.set ? c.id : c.parent) : null; })();
   const f = await dialog(isSet ? "Nuovo set di raccolte" : "Nuova raccolta", `
     <label>Nome</label><input type="text" name="name" required autofocus>
+    <p class="name-dup" hidden></p>
     <label>Dentro il set</label><select name="parent">${setOptions(parent)}</select>
-    ${!isSet && ids.length ? `<p>Verranno aggiunte le ${ids.length} foto selezionate.</p>` : ""}`, "Crea");
+    ${!isSet && ids.length ? `<p>Verranno aggiunte le ${ids.length} foto selezionate.</p>` : ""}`, "Crea", form => collNameCheck(form));
   if (!f) return;
   await safe(async () => {
     const r = await api("/api/collections", {name: f.name.value, parent: +f.parent.value || null, set: isSet, ids});
@@ -717,7 +741,8 @@ async function editCollection(cid) {
   const c = S.tree.collections.find(c => c.id === cid);
   const f = await dialog(c.set ? "Modifica set" : "Modifica raccolta", `
     <label>Nome</label><input type="text" name="name" value="${esc(c.name)}" required>
-    <label>Dentro il set</label><select name="parent">${setOptions(c.parent, c.id)}</select>`, "Salva");
+    <p class="name-dup" hidden></p>
+    <label>Dentro il set</label><select name="parent">${setOptions(c.parent, c.id)}</select>`, "Salva", form => collNameCheck(form, c.id));
   if (!f) return;
   await safe(async () => { await api(`/api/collections/${cid}/update`, {name: f.name.value, parent: +f.parent.value || null}); await loadTree(); $("#view-title").textContent = scopeTitle(S.scope); });
 }
@@ -822,21 +847,21 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     <div class="icard">
       <div class="ic-head">File</div>
       <table>
+        <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}" title="Mostra la cartella">${esc(folder)}</a></td></tr>
         <tr><td>Formato</td><td>${esc((d.ext || "").toUpperCase())}</td></tr>
         ${d.width ? `<tr><td>Dimensioni</td><td>${d.width} × ${d.height}${mp ? ` <span class="dim">· ${String(mp).replace(".", ",")} MP</span>` : ""}</td></tr>` : ""}
         ${d.mtime ? `<tr><td>Ultima modifica</td><td>${fmtStamp(d.mtime)}</td></tr>` : ""}
         ${d.missing ? `<tr><td>Stato</td><td style="color:var(--red)">File non trovato</td></tr>` : ""}
       </table>
     </div>
-    <div class="icard">
-      <div class="ic-head">Posizione</div>
+    ${d.place || d.gps_lat != null ? `<div class="icard">
+      <div class="ic-head">Luogo dello scatto</div>
       <table>
-        <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}">${esc(folder)}</a></td></tr>
         ${d.place ? `<tr><td>Luogo</td><td><a href="#" data-search-place="${esc(d.place.replace(/^vicino a /, "").split(",")[0])}" title="Cerca le foto scattate qui">${esc(d.place)}</a></td></tr>` : ""}
         ${d.gps_lat != null ? `<tr><td>GPS</td><td>${fmtCoord(d.gps_lat, d.gps_lon)}<br>
           <a href="#" data-map-focus="${d.gps_lat},${d.gps_lon}">Sulla mappa</a> · <a href="#" data-apple-maps="${d.gps_lat},${d.gps_lon}">Apri in Mappe</a></td></tr>` : ""}
       </table>
-    </div>
+    </div>` : ""}
     <div class="ifoot">In catalogo dal ${fmtDate(d.added_at)}</div>`;
   drawHisto(box.querySelector(".histo"), id);
   fillStackRow(box);
@@ -1625,8 +1650,12 @@ function loupeApply(animate = false) {
   limg.style.transform = `translate(${L.bx + L.tx}px, ${L.by + L.ty}px)`;
   stage.classList.toggle("zoomed", L.z > 1.01);
   const z100 = L.natW ? L.natW / L.fitW : 0;
+  // Adatta e 100% sono pulsanti; le altre misure (rotellina, + e −) compaiono accanto in percentuale
+  const fit = Math.abs(L.z - 1) < 0.01, real = !!z100 && Math.abs(L.z - z100) < 0.01;
+  $("#loupe-zoombox [data-z=fit]").classList.toggle("on", fit);
+  $("#loupe-zoombox [data-z='100']").classList.toggle("on", real);
   $("#loupe-zoom").textContent = L.full === "loading" ? "Caricamento a piena risoluzione…"
-    : Math.abs(L.z - 1) < 0.01 ? "Adatta" : z100 ? Math.round(L.z / z100 * 100) + "%" : Math.round(L.z * 100) + "%";
+    : fit || real ? "" : z100 ? Math.round(L.z / z100 * 100) + "%" : Math.round(L.z * 100) + "%";
 }
 function loupeZoomAt(px, py, z, animate = false) {
   const z100 = L.natW ? L.natW / L.fitW : 1;
@@ -1668,6 +1697,15 @@ async function loupeStep(d) {
   if (!itemAt(i)) await loadPage(Math.floor(i / PAGE));
   ensureVisible(i); openLoupe(i);
 }
+$("#loupe-back").onclick = () => closeLoupe();
+$("#loupe-zoombox").addEventListener("click", async e => {
+  const b = e.target.closest("[data-z]"); if (!b) return;
+  b.blur();
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (b.dataset.z === "fit") { L.z = 1; L.tx = L.ty = 0; return loupeApply(true); }
+  await loupeLoadFull();
+  loupeZoomAt(W / 2, H / 2, L.natW ? L.natW / L.fitW : 2, true);
+});
 $("#loupe-pair").onclick = e => { e.currentTarget.blur(); const it = itemAt(loupeIdx); openLoupe(loupeIdx, L.raw ? null : pairAlt(it)); };
 // miniature della pila nella barra della vista ingrandita
 async function loupeStackRow(it, showId) {
@@ -2274,6 +2312,7 @@ async function photoMenu() {
       {label: "Scartata", key: "X", checked: d && d.flag === -1, run: () => setMeta({flag: -1})},
       {label: "Nessuna", key: "U", checked: d && !d.flag, run: () => setMeta({flag: 0})}]},
     {label: "Aggiungi parole chiave…", key: "⌘K", run: COMMANDS.keywords},
+    d && d.keywords.length && {label: "Togli parola chiave", sub: d.keywords.map(kw => ({label: kw.name, run: () => safe(async () => { await api("/api/keywords", {ids: selIds(), remove: [kw.id]}); await loadTree(); showInfo(true); })}))},
     devInSelection() && {label: "Sviluppo", sub: [
       one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
       {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
@@ -2284,17 +2323,16 @@ async function photoMenu() {
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
     {label: "Sposta in…", run: COMMANDS.moveSel},
-    {label: "Ruota a sinistra", key: "⌘←", run: COMMANDS.rotateLeft},
-    {label: "Ruota a destra", key: "⌘→", run: COMMANDS.rotateRight},
+    {label: "Ruota", sub: [{label: "A sinistra", key: "⌘←", run: COMMANDS.rotateLeft}, {label: "A destra", key: "⌘→", run: COMMANDS.rotateRight}]},
     {label: `Esporta ${one ? "la foto" : "le foto"} in JPEG…`, key: "⇧⌘E", run: COMMANDS.exportSel},
     rawInSelection() && {label: "Converti (RAW → DNG, immagini → JPEG)…", run: COMMANDS.convertDng},
     "-",
-    {label: `Elimina ${one ? "il file" : n.toLocaleString("it-IT") + " file"} dal disco…`, key: "⌘⌫", danger: true, run: COMMANDS.deleteFiles},
-    missingInSelection() && {label: "Rimuovi dal catalogo (file mancanti)…", danger: true, run: () => removeMissing(selIds())},
-    d && d.keywords.length && {label: "Togli parola chiave", sub: d.keywords.map(kw => ({label: kw.name, run: () => safe(async () => { await api("/api/keywords", {ids: selIds(), remove: [kw.id]}); await loadTree(); showInfo(true); })}))},
-    "-",
     d && {label: "Vai alla cartella", run: () => setScope("folder:" + d.folder_id)},
     d && {label: "Copia percorso del file", run: () => copyText(d.path)},
+    // in fondo e staccate dal resto: sono le uniche che cancellano
+    "-",
+    {label: `Elimina ${one ? "il file" : n.toLocaleString("it-IT") + " file"} dal disco…`, key: "⌘⌫", danger: true, run: COMMANDS.deleteFiles},
+    missingInSelection() && {label: "Rimuovi dal catalogo (file mancanti)…", danger: true, run: () => removeMissing(selIds())},
   ];
 }
 

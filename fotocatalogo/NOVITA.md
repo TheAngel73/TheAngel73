@@ -18,6 +18,20 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   aggiorna l'anteprima dentro il DNG: ora Provinia la sviluppa lei dal RAW.
 - Sincronizza su foto importate da Lightroom e mai sincronizzate registra dimensione e data senza
   rifare le miniature (la 1.6 le avrebbe rifatte tutte).
+- Ritocchi all'interfaccia:
+  - pulsanti blu più leggibili;
+  - bandierine e colori dell'etichetta più facili da cliccare;
+  - l'intestazione della griglia dice anche quanti file ci sono quando le coppie JPG + RAW contano
+    come una foto («397 foto (406 file)»), così il numero torna con quello della barra laterale.
+- Vista ingrandita: pulsante **‹ Griglia** per tornare indietro e scelta **Adatta / 100%**.
+- Menu col tasto destro più corto (rotazioni in «Ruota»); «Elimina il file dal disco…» sta in
+  fondo, lontano dalle altre voci.
+- Pannello informazioni: la cartella è nella scheda «File»; la scheda «Luogo dello scatto» compare
+  solo per le foto con posizione.
+- Una raccolta vuota spiega come aggiungere le foto.
+- Non si possono più creare due raccolte (o set) con lo stesso nome nello stesso set.
+- Le foto scartate hanno una ✕ rossa sulla miniatura.
+- Con la finestra stretta i pannelli laterali si restringono e lasciano più spazio alla griglia.
 
 ## 1.6 — dicembre 2026
 

@@ -39,6 +39,11 @@ italiano**, con parole semplici e senza gergo.
 4. **NAS scollegato**: non si segna niente come mancante e non si cancella niente.
 5. **Ogni errore annulla la modifica in sospeso al database** (`rollback()` in `server.py`):
    senza, il catalogo resta occupato e tutto si blocca.
+6. **Interfaccia leggibile** (revisione di dicembre 2026):
+   - il testo bianco va su `--accent-fill` (`#2d6cc0`, contrasto 5,2:1), non su `--accent`
+     (3,3:1), che resta per bordi, cornici e segni;
+   - i controlli che si cliccano spesso (etichette, bandierine) hanno almeno 30 px di area utile;
+   - le voci che cancellano stanno in fondo ai menu, dopo un separatore.
 
 ## File
 

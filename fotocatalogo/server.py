@@ -772,7 +772,8 @@ def list_photos(q):
     thumbs.PREFETCH.add(cat, THUMB_DIR, [r["id"] for r in rows if not r["missing"]])
     # th: miniatura già pronta (1), impossibile (-1) o da creare (0): la griglia mostra
     # subito quelle pronte e chiede le altre con /api/thumbs/want
-    return {"total": total, "offset": offset, "items": [
+    # files: quanti file ci sono davvero, contando anche i RAW nascosti dietro il JPG gemello
+    return {"total": total, "files": total + len(partners), "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
          "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
          "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]), "rt": r["root_id"],
