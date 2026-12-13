@@ -674,7 +674,7 @@ collTree.addEventListener("drop", e => {
   const photos = dragIds(e.dataTransfer);
   if (photos.length) return addToCollection(+li.dataset.coll, photos);
   const coll = e.dataTransfer.getData("application/x-fc-coll");
-  if (coll && coll !== li.dataset.coll) safe(async () => {
+  if (coll && coll !== li.dataset.coll && !collMoveClash(+coll, +li.dataset.coll)) safe(async () => {
     await api(`/api/collections/${coll}/update`, {parent: +li.dataset.coll});
     S.expanded.add("c" + li.dataset.coll); await loadTree();
   });
@@ -684,7 +684,7 @@ const collHeader = collTree.parentElement.querySelector("h3");
 collHeader.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("application/x-fc-coll")) e.preventDefault(); });
 collHeader.addEventListener("drop", e => {
   const coll = e.dataTransfer.getData("application/x-fc-coll");
-  if (coll) safe(async () => { await api(`/api/collections/${coll}/update`, {parent: null}); await loadTree(); });
+  if (coll && !collMoveClash(+coll, null)) safe(async () => { await api(`/api/collections/${coll}/update`, {parent: null}); await loadTree(); });
 });
 
 // ================================================================ raccolte
@@ -711,11 +711,24 @@ async function addToCollection(cid, ids) {
 function rememberColl(cid) { store.set("recentColl", [cid, ...store.get("recentColl", []).filter(x => x !== cid)].slice(0, 8)); }
 
 // due raccolte (o set) con lo stesso nome nello stesso set non si distinguerebbero: il nome va cambiato
+function collTwin(name, par, exceptId = null) {
+  const n = name.trim().toLocaleLowerCase("it");
+  return n && S.tree.collections.find(c => c.id !== exceptId && (c.parent || null) === par && c.name.trim().toLocaleLowerCase("it") === n);
+}
+// spostamento trascinando: se nel set di arrivo c'è già lo stesso nome lo dice e non sposta
+function collMoveClash(cid, par) {
+  const c = S.tree.collections.find(c => c.id === cid);
+  if (!c || (c.parent || null) === par) return false;
+  const twin = collTwin(c.name, par, cid);
+  if (!twin) return false;
+  const dove = par ? `nel set «${S.tree.collections.find(x => x.id === par)?.name || ""}»` : "al primo livello";
+  toast(`Non spostata: ${dove} c'è già ${twin.set ? "un set" : "una raccolta"} «${twin.name}». Rinominala prima di spostarla.`, true);
+  return true;
+}
 function collNameCheck(form, exceptId = null) {
   const msg = form.querySelector(".name-dup");
   const chk = () => {
-    const name = form.name.value.trim().toLocaleLowerCase("it"), par = +form.parent.value || null;
-    const dup = name && S.tree.collections.find(c => c.id !== exceptId && (c.parent || null) === par && c.name.trim().toLocaleLowerCase("it") === name);
+    const dup = collTwin(form.name.value, +form.parent.value || null, exceptId);
     const t = dup ? `In questo set c'è già ${dup.set ? "un set" : "una raccolta"} con questo nome: scegline un altro.` : "";
     form.name.setCustomValidity(t); msg.textContent = t; msg.hidden = !t;
   };

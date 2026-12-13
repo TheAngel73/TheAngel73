@@ -24,12 +24,13 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   - l'intestazione della griglia dice anche quanti file ci sono quando le coppie JPG + RAW contano
     come una foto («397 foto (406 file)»), così il numero torna con quello della barra laterale.
 - Vista ingrandita: pulsante **‹ Griglia** per tornare indietro e scelta **Adatta / 100%**.
-- Menu col tasto destro più corto (rotazioni in «Ruota»); «Elimina il file dal disco…» sta in
-  fondo, lontano dalle altre voci.
+- Menu col tasto destro e menu **Foto** più corti (rotazioni in «Ruota», impostazioni di sviluppo
+  in «Sviluppo»); «Elimina…» sta in fondo, lontano dalle altre voci.
 - Pannello informazioni: la cartella è nella scheda «File»; la scheda «Luogo dello scatto» compare
   solo per le foto con posizione.
 - Una raccolta vuota spiega come aggiungere le foto.
-- Non si possono più creare due raccolte (o set) con lo stesso nome nello stesso set.
+- Non si possono più creare due raccolte (o set) con lo stesso nome nello stesso set, nemmeno
+  trascinandone una dentro un set: Provinia avvisa e non la sposta.
 - Le foto scartate hanno una ✕ rossa sulla miniatura.
 - Con la finestra stretta i pannelli laterali si restringono e lasciano più spazio alla griglia.
 - Testi secondari e icone grigie un po' più chiari; icone dello zoom delle miniature più grandi;
