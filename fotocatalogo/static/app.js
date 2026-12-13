@@ -1403,7 +1403,7 @@ function showMulti(box) {
     ${ndng ? `<h4>Sviluppo <span class="n">${ndng.toLocaleString("it-IT")} DNG</span></h4>
     <div class="row"><button data-act="dev-auto" title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati da ogni foto">Auto</button><button data-act="dev-awb" title="Temperatura e tinta calcolate da ogni foto">Bilanciamento auto</button></div>
     <div class="row"><button data-act="dev-paste" title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla impostazioni</button><button data-act="dev-reset">Reimposta</button></div>` : ""}
-    <h4>Apri</h4>
+    <h4>Azioni</h4>
     ${actionRows(false)}`;
 }
 

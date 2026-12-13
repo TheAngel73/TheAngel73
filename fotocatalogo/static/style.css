@@ -3,7 +3,7 @@
   font-weight: 100 900; font-style: normal; font-display: block; }
 :root {
   --bg: #1e1e1f; --panel: #262628; --panel2: #2e2e31; --line: #3a3a3d;
-  --text: #d4d4d6; --dim: #8a8a90; --accent: #4a90e2; --accent-fill: #2d6cc0; --sel: #3d6fa8;
+  --text: #d4d4d6; --dim: #9a9aa0; --accent: #4a90e2; --accent-fill: #2d6cc0; --sel: #3d6fa8;
   /* --accent-fill: sfondo per testo bianco (contrasto 5,2:1); --accent resta per bordi e segni */
   --red: #e5534b; --yellow: #e0b93a; --green: #57ab5a; --blue: #4a90e2; --purple: #a371f7;
 }
@@ -377,7 +377,7 @@ dialog .pickrow > div label { margin-top: 10px; }
 
 /* menu a tendina dei filtri: freccina disegnata, angoli morbidi */
 #topbar select { -webkit-appearance: none; appearance: none; padding: 4px 22px 4px 9px; border-radius: 6px;
-  background: #1b1b1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a90' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center;
+  background: #1b1b1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9aa0' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center;
   cursor: pointer; height: 27px; }
 #topbar select:hover, #search:hover { border-color: #4a4a4f; }
 #topbar select:focus, #search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(74,144,226,.25); }
@@ -402,8 +402,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rg
   var(--accent) var(--lo, 50%), var(--accent) var(--hi, 50%), #3c3c41 var(--hi, 50%)); }
 #loupe-expo::-moz-range-progress { background: transparent; }
 .zoomwrap { display: flex; align-items: center; gap: 6px; color: var(--dim); flex: 0 1 150px; min-width: 70px; }
-.zoomwrap svg.i { width: 11px; height: 11px; flex: none; }
-.zoomwrap svg.i.big { width: 15px; height: 15px; }
+.zoomwrap svg.i { width: 13px; height: 13px; flex: none; }
+.zoomwrap svg.i.big { width: 17px; height: 17px; }
 .zoomwrap #zoom { flex: 1; width: auto; min-width: 30px; }
 
 /* pannelli laterali un filo più chiari del tavolo delle foto */
@@ -469,7 +469,7 @@ svg.i.chevd { width: 12px; height: 12px; stroke-width: 1.6; display: inline-bloc
 button.ico { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 30px; height: 30px; }
 #info .acts-sec button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 #info .acts-sec svg.i { width: 14px; height: 14px; }
-.ratebar button.ico { width: 32px; height: 32px; border-radius: 6px; background: none; border: 0; color: #666; }
+.ratebar button.ico { width: 32px; height: 32px; border-radius: 6px; background: none; border: 0; color: var(--dim); }
 .ratebar button.ico:hover { color: #bbb; background: rgba(255,255,255,.06); }
 .ratebar button.ico.on { color: #e8e8e8; }
 .ratebar button.ico.on svg.flag path:last-child { fill: currentColor; }
@@ -498,7 +498,7 @@ button.ico { display: inline-flex; align-items: center; justify-content: center;
 
 /* finestre di dialogo: stessi controlli della barra in alto */
 dialog select { -webkit-appearance: none; appearance: none; padding: 5px 24px 5px 9px; border-radius: 6px; height: 29px;
-  background: #1b1b1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a90' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+  background: #1b1b1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9aa0' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;
   cursor: pointer; }
 dialog input[type=text], dialog input[type=number], dialog input[type=password], dialog input:not([type]) {
   background: #1b1b1d; border-radius: 6px; height: 29px; padding: 4px 9px; }
@@ -546,7 +546,7 @@ dialog:has(.help) { max-width: 760px; }
 #loupe .nav svg.i { width: 22px; height: 22px; stroke-width: 1.6; }
 #loupe-prev { left: 10px; } #loupe-next { right: 10px; }
 #loupe-hint { transition: opacity .6s; }
-#loupe-hint.faded { opacity: .25; }
+#loupe-hint.faded { opacity: .45; }
 #loupe-bar:hover #loupe-hint { opacity: 1; }
 .cs-ic svg.i { width: 14px; height: 14px; }
 .cs-base { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

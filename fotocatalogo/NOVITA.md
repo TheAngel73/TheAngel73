@@ -32,6 +32,8 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 - Non si possono più creare due raccolte (o set) con lo stesso nome nello stesso set.
 - Le foto scartate hanno una ✕ rossa sulla miniatura.
 - Con la finestra stretta i pannelli laterali si restringono e lasciano più spazio alla griglia.
+- Testi secondari e icone grigie un po' più chiari; icone dello zoom delle miniature più grandi;
+  con più foto selezionate la sezione dei comandi si chiama «Azioni».
 
 ## 1.6 — dicembre 2026
 
