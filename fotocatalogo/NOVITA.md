@@ -18,6 +18,8 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   aggiorna l'anteprima dentro il DNG: ora Provinia la sviluppa lei dal RAW.
 - Sincronizza su foto importate da Lightroom e mai sincronizzate registra dimensione e data senza
   rifare le miniature (la 1.6 le avrebbe rifatte tutte).
+- Niente più «Errore nell'interfaccia» scrivendo in una finestra (es. «Nuova cartella») dopo aver
+  aperto «Rinomina con nome e numero»: l'anteprima della rinomina restava attiva di nascosto.
 - Ritocchi all'interfaccia:
   - pulsanti blu più leggibili;
   - bandierine e colori dell'etichetta più facili da cliccare;

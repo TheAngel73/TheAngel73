@@ -1849,7 +1849,10 @@ document.addEventListener("keydown", async e => {
 
 // ================================================================ finestre di dialogo
 function dialog(title, html, okLabel = "OK", setup) {
-  const dlg = $("#dlg"), form = $("#dlg-form");
+  // un modulo nuovo a ogni finestra: gli ascoltatori aggiunti da una finestra (es. l'anteprima di
+  // Rinomina) non devono restare attivi nelle successive, che riusano lo stesso <dialog>
+  const dlg = $("#dlg"), old = $("#dlg-form"), form = old.cloneNode(false);
+  old.replaceWith(form);
   form.innerHTML = `<h2>${esc(title)}</h2>${html}<div class="btns"><button type="button" value="cancel" data-cancel>${okLabel ? "Annulla" : "Chiudi"}</button>${okLabel ? `<button class="primary" value="ok">${esc(okLabel)}</button>` : ""}</div>`;
   return new Promise(resolve => {
     let done = false;
@@ -2975,15 +2978,17 @@ async function renameDialog(ids) {
       const ok_btn = form.querySelector("button.primary");
       let t;
       const preview = () => { clearTimeout(t); t = setTimeout(async () => {
+        if (!form.isConnected) return;                 // finestra già chiusa e sostituita
         try {
           const r = await api("/api/rename/preview", {ids, options: opts(form)});
+          if (!form.isConnected) return;
           ok = !r.nconflicts && r.total > 0;
           ok_btn.disabled = !ok;
           $("#ren-prev").innerHTML = r.rows.map(([a, b]) => `<div>${esc(a)} <span class="setname">→</span> <b>${esc(b)}</b></div>`).join("") +
             (r.total > r.rows.length ? `<div class="small">… e altri ${(r.total - r.rows.length).toLocaleString("it-IT")}</div>` : "") +
             (r.nconflicts ? `<div class="cs-err">Impossibile: ${r.nconflicts} nomi già occupati, es. «${esc(r.conflicts[0][0])}» (${esc(r.conflicts[0][1])}). Cambia nome o primo numero.</div>` : "") +
             (r.skipped.length ? `<div class="small">Saltati ${r.skipped.length} file mancanti.</div>` : "");
-        } catch (e) { ok = false; ok_btn.disabled = true; $("#ren-prev").innerHTML = `<div class="cs-err">${esc(e.message)}</div>`; }
+        } catch (e) { ok = false; ok_btn.disabled = true; const pv = form.querySelector("#ren-prev"); if (pv) pv.innerHTML = `<div class="cs-err">${esc(e.message)}</div>`; }
       }, 200); };
       form.addEventListener("input", preview); form.addEventListener("change", preview); preview();
     });
