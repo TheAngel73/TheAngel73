@@ -143,6 +143,7 @@ in Lightroom. Le regolazioni dello Sviluppo non ci sono (Provinia non le conserv
 | Schiarire o scurire per vedere meglio | cursore ☀ nella vista ingrandita (da −3 a +3 EV); solo a video, il file non cambia. Resta uguale scorrendo le foto, doppio clic per azzerare, si azzera chiudendo la vista |
 | Allargare il pannello di sinistra | trascina il suo bordo destro (da 200 px in su); doppio clic sul bordo per la larghezza normale. La larghezza viene ricordata |
 | Esportare in JPEG | **⇧⌘E** o **Esporta › Foto selezionate…**; tutta la vista con **Esporta › (nome della vista)…**, oppure tasto destro su cartella o raccolta › Esporta in JPEG… |
+| Mettere un watermark | nella finestra **Esporta in JPEG** spunta **Aggiungi un watermark**, scegli l'immagine (meglio un PNG con lo sfondo trasparente), clicca l'angolo sull'anteprima e regola dimensione, opacità e distanza dal bordo. Il watermark finisce solo nei file esportati, mai negli originali; le scelte restano per la volta dopo |
 | Importare dal desktop | trascina file o cartelle dal Finder su una cartella della barra laterale (o sulla griglia della cartella aperta) |
 | Spostare foto | trascinale su una cartella, oppure tasto destro › Sposta in… |
 | Rinominare una foto | **clic sul nome** della foto già selezionata (come nel Finder), oppure **F2**, oppure clic sul nome nel pannello a destra · **Invio** conferma, **Esc** annulla |

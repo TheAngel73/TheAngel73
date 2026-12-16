@@ -494,7 +494,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             panel.prompt = "Scegli"
             panel.message = kind == "folder" ? "Scegli la cartella delle foto sul NAS"
                           : kind == "dest" ? "Scegli dove salvare"
+                          : kind == "image" ? "Scegli l'immagine del watermark (meglio un PNG trasparente)"
                           : "Scegli il catalogo Lightroom (.lrcat)"
+            if kind == "image" {
+                panel.allowedFileTypes = ["png", "jpg", "jpeg", "tif", "tiff", "gif", "webp", "heic", "psd"]
+            }
             if kind == "folder" { panel.directoryURL = URL(fileURLWithPath: "/Volumes") }
             panel.beginSheetModal(for: window) { response in
                 let path = response == .OK ? panel.url?.path : nil

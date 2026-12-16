@@ -5,6 +5,8 @@
 //
 //   fcimg export <sorgente> <destinazione> [--quality 0-1] [--rotate 0|90|180|270]
 //                [--max N | --width N | --height N] [--nogps]
+//                [--watermark <immagine> --wm-corner tl|tr|bl|br --wm-size 0-1 --wm-opacity 0-1
+//                 --wm-margin 0-1]
 //       Legge qualsiasi formato supportato da macOS (anche RAW, DNG, PSD, HEIC),
 //       applica l'orientamento della fotocamera e la rotazione (in senso orario),
 //       ridimensiona senza mai ingrandire (--max = bordo lungo) e scrive un JPEG.
@@ -21,7 +23,8 @@
 //       Con {"cmd": "stats", "src"} risponde "ok {json}" con l'istogramma di uno sviluppo
 //       neutro (per lo sviluppo automatico); con {"cmd": "awb", "src"} il bilanciamento del bianco
 //       automatico ("asShot" e "auto": temperatura e tinta in scala Core Image); con "meta": true il JPEG porta i dati EXIF/GPS/IPTC
-//       dell'originale ("nogps" li toglie), con "width"/"height" ha larghezza o altezza fissa.
+//       dell'originale ("nogps" li toglie), con "width"/"height" ha larghezza o altezza fissa,
+//       con "wm": {"path", "corner", "size", "opacity", "margin"} porta un watermark.
 //
 //   fcimg stats <file>…
 //       Le stesse misure in JSON (con "awb" il bilanciamento automatico), per tarare lo
@@ -38,6 +41,9 @@
 //
 // In tojpeg ed export le parti trasparenti vanno su fondo bianco (un JPEG non può
 // essere trasparente) e si mantengono profilo colore e dati EXIF/GPS/IPTC.
+// Watermark (solo esportazione): un'immagine, di solito un PNG trasparente, in un angolo.
+// Il suo lato più lungo è "size" volte il lato corto della foto, a "margin" volte il lato
+// corto dal bordo, con l'opacità "opacity": così ha lo stesso peso a qualunque dimensione.
 // Si compila con mac/crea_app.sh.
 
 import Foundation
@@ -46,6 +52,85 @@ import CoreGraphics
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
+
+struct WatermarkError: Error { let message: String }
+
+struct Watermark {
+    let image: CGImage
+    let corner: String      // "tl", "tr", "bl", "br" (in alto/in basso, a sinistra/a destra)
+    let size: Double
+    let opacity: Double
+    let margin: Double
+
+    // l'immagine resta in memoria finché il file non cambia: un'esportazione la usa per ogni foto
+    static var cache: (key: String, image: CGImage)? = nil
+
+    init(path: String, corner: String, size: Double, opacity: Double, margin: Double) throws {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        let key = path + "|" + String(describing: attrs?[.modificationDate] ?? "") + "|"
+                  + String(describing: attrs?[.size] ?? "")
+        if let c = Watermark.cache, c.key == key {
+            image = c.image
+        } else {
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 8000,
+            ]
+            guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+                  let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+                throw WatermarkError(message: "immagine del watermark non leggibile")
+            }
+            image = img
+            Watermark.cache = (key, img)
+        }
+        self.corner = ["tl", "tr", "bl", "br"].contains(corner) ? corner : "br"
+        self.size = min(1, max(0.01, size))
+        self.opacity = min(1, max(0, opacity))
+        self.margin = min(0.3, max(0, margin))
+    }
+
+    init(json: [String: Any]) throws {
+        func num(_ k: String, _ d: Double) -> Double { (json[k] as? NSNumber)?.doubleValue ?? d }
+        guard let path = json["path"] as? String else { throw WatermarkError(message: "watermark senza file") }
+        try self.init(path: path, corner: json["corner"] as? String ?? "br", size: num("size", 0.2),
+                      opacity: num("opacity", 0.7), margin: num("margin", 0.03))
+    }
+
+    // disegna nel contesto (origine in basso a sinistra, senza trasformazioni in sospeso)
+    func draw(in ctx: CGContext, width: Int, height: Int) {
+        let short = Double(min(width, height))
+        let m = (short * margin).rounded()
+        let iw = Double(image.width), ih = Double(image.height)
+        guard iw > 0, ih > 0 else { return }
+        // il lato più lungo del watermark vale size × il lato corto della foto, senza uscire dalla foto
+        var k = short * size / max(iw, ih)
+        k = min(k, (Double(width) - 2 * m) / iw, (Double(height) - 2 * m) / ih)
+        guard k > 0 else { return }
+        let w = iw * k, h = ih * k
+        let x = corner.hasSuffix("l") ? m : Double(width) - m - w
+        let y = corner.hasPrefix("b") ? m : Double(height) - m - h
+        ctx.saveGState()
+        ctx.setAlpha(CGFloat(opacity))
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: x, y: y, width: w, height: h))
+        ctx.restoreGState()
+    }
+
+    // una copia di `img` con il watermark
+    func applied(to img: CGImage) throws -> CGImage {
+        var space = CGColorSpace(name: CGColorSpace.sRGB)!
+        if let own = img.colorSpace, own.model == .rgb { space = own }
+        guard let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw WatermarkError(message: "memoria insufficiente")
+        }
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        draw(in: ctx, width: img.width, height: img.height)
+        guard let out = ctx.makeImage() else { throw WatermarkError(message: "watermark non riuscito") }
+        return out
+    }
+}
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -341,19 +426,27 @@ final class Developer {
         }
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
 
+        var watermark: Watermark? = nil
+        if let w = req["wm"] as? [String: Any] {
+            do { watermark = try Watermark(json: w) } catch let e as WatermarkError { throw DevError(message: e.message) }
+        }
+
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        if !meta {
+        if !meta && watermark == nil {
             let opts = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]
             try context.writeJPEGRepresentation(of: img, to: URL(fileURLWithPath: dst), colorSpace: space, options: opts)
             return
         }
         // esportazione: JPEG con i dati EXIF/GPS/IPTC dell'originale, orientamento «normale»
-        guard let cg = context.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: space),
+        guard var cg = context.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: space),
               let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dst) as CFURL, "public.jpeg" as CFString, 1, nil) else {
             throw DevError(message: "scrittura non riuscita")
         }
+        if let wm = watermark {
+            do { cg = try wm.applied(to: cg) } catch let e as WatermarkError { throw DevError(message: e.message) }
+        }
         var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
-        if let source = CGImageSourceCreateWithData(data as CFData, nil),
+        if meta, let source = CGImageSourceCreateWithData(data as CFData, nil),
            let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             var keys = [kCGImagePropertyExifDictionary, kCGImagePropertyIPTCDictionary, kCGImagePropertyTIFFDictionary]
             if !noGPS { keys.append(kCGImagePropertyGPSDictionary) }
@@ -487,6 +580,9 @@ var maxEdge: Double? = nil
 var fixedWidth: Double? = nil
 var fixedHeight: Double? = nil
 var noGPS = false
+var wmPath: String? = nil
+var wmCorner = "br"
+var wmSize = 0.2, wmOpacity = 0.7, wmMargin = 0.03
 if mode == "tojpeg" {
     if args.count > 4 { quality = Double(args[4]) ?? 0.92 }
 } else {
@@ -504,6 +600,11 @@ if mode == "tojpeg" {
         case "--width": fixedWidth = Double(value())
         case "--height": fixedHeight = Double(value())
         case "--nogps": noGPS = true
+        case "--watermark": wmPath = value()
+        case "--wm-corner": wmCorner = value()
+        case "--wm-size": wmSize = Double(value()) ?? 0.2
+        case "--wm-opacity": wmOpacity = Double(value()) ?? 0.7
+        case "--wm-margin": wmMargin = Double(value()) ?? 0.03
         default: fail("opzione sconosciuta: \(args[i])")
         }
         i += 1
@@ -559,6 +660,7 @@ guard let ctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8,
 ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
 ctx.fill(CGRect(x: 0, y: 0, width: cw, height: ch))
 ctx.interpolationQuality = .high
+ctx.saveGState()
 switch rotation {
 case 90:  ctx.translateBy(x: 0, y: CGFloat(ch)); ctx.rotate(by: -.pi / 2)
 case 180: ctx.translateBy(x: CGFloat(cw), y: CGFloat(ch)); ctx.rotate(by: .pi)
@@ -566,6 +668,13 @@ case 270: ctx.translateBy(x: CGFloat(cw), y: 0); ctx.rotate(by: .pi / 2)
 default: break
 }
 ctx.draw(image, in: CGRect(x: 0, y: 0, width: iw, height: ih))
+ctx.restoreGState()
+if let path = wmPath {
+    do {
+        try Watermark(path: path, corner: wmCorner, size: wmSize, opacity: wmOpacity, margin: wmMargin)
+            .draw(in: ctx, width: cw, height: ch)
+    } catch let e as WatermarkError { fail(e.message) } catch { fail("watermark non riuscito") }
+}
 guard let flat = ctx.makeImage() else { fail("conversione non riuscita") }
 
 guard let dest = CGImageDestinationCreateWithURL(dstURL as CFURL, "public.jpeg" as CFString, 1, nil) else {

@@ -1291,6 +1291,7 @@ def pick_path(kind):
         return None
     what = ('choose folder with prompt "Scegli la cartella delle foto"' if kind == "folder"
             else 'choose folder with prompt "Scegli la cartella di destinazione"' if kind == "dest"
+            else 'choose file of type {"public.image"} with prompt "Scegli l\'immagine del watermark"' if kind == "image"
             else 'choose file with prompt "Scegli il catalogo Lightroom (.lrcat)"')
     r = subprocess.run(["osascript", "-e", 'tell application "Finder"', "-e", "activate",
                         "-e", f"set p to POSIX path of ({what})", "-e", "end tell",
@@ -1543,6 +1544,15 @@ class Handler(BaseHTTPRequestHandler):
                         else self.not_found())
             if u.path == "/api/catalogs":
                 return self.send_json(catalogs_state())
+            if u.path == "/api/watermark":
+                # anteprima del watermark nella finestra di esportazione: solo immagini
+                p = os.path.expanduser(q.get("path", ""))
+                ext = p.rsplit(".", 1)[-1].lower()
+                if not p.lower().endswith(esporta.WM_EXT) or not os.path.isfile(p) or os.path.getsize(p) > 50_000_000:
+                    return self.not_found()
+                ctype = {"png": "image/png", "gif": "image/gif", "webp": "image/webp", "tif": "image/tiff",
+                         "tiff": "image/tiff", "heic": "image/heic", "psd": "image/vnd.adobe.photoshop"}.get(ext, "image/jpeg")
+                return self.send_file(p, ctype, False)
             if u.path == "/api/dng":
                 return self.send_json({"available": bool(conversione.find_converter())})
             if cat is None:

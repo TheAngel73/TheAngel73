@@ -2806,6 +2806,8 @@ async function exportScope(scope, what) {
 async function exportDialog(ids, what) {
   if (!ids.length) return toast("Non ci sono foto da esportare");
   const o = {dest: "", mode: "long", size: 2048, quality: 90, nogps: false, ...store.get("export", {})};
+  const w = {on: false, path: "", corner: "br", size: 20, opacity: 70, margin: 3, ...(o.wm || {})};
+  const corners = [["tl", "In alto a sinistra"], ["tr", "In alto a destra"], ["bl", "In basso a sinistra"], ["br", "In basso a destra"]];
   const f = await dialog("Esporta in JPEG", `
     <p>Esporta ${esc(what)}${ids.length > 1 ? ` (${ids.length.toLocaleString("it-IT")} file; i video vengono saltati)` : ""}.
     Gli originali non vengono toccati; la rotazione del catalogo viene applicata.</p>
@@ -2819,7 +2821,29 @@ async function exportDialog(ids, what) {
     <p class="small" id="exp-hint"></p>
     <label>Qualità JPEG: <b id="exp-q">${o.quality}</b></label>
     <input type="range" name="quality" min="40" max="100" value="${o.quality}" style="width:100%">
-    <label class="check"><input type="checkbox" name="nogps" ${o.nogps ? "checked" : ""}> Togli la posizione GPS dai file esportati</label>`,
+    <label class="check"><input type="checkbox" name="nogps" ${o.nogps ? "checked" : ""}> Togli la posizione GPS dai file esportati</label>
+    <label class="check"><input type="checkbox" name="wmon" ${w.on ? "checked" : ""}> Aggiungi un watermark</label>
+    <div class="wm" id="wm-box" ${w.on ? "" : "hidden"}>
+      <label>Immagine del watermark <span class="unit">(meglio un PNG con lo sfondo trasparente)</span></label>
+      <div class="pickrow"><input type="text" name="wmpath" value="${esc(w.path)}" placeholder="/Users/…/logo.png"><button type="button" data-pickwm>Scegli…</button></div>
+      <div class="wm-row">
+        <div class="wm-prev"><div class="wm-frame" id="wm-prev">
+          <img class="wm-photo" alt="" src="${previewURL(ids[0])}">
+          <img class="wm-mark" alt="" hidden>
+          ${corners.map(([v, t]) => `<label class="wm-corner wm-${v}" title="${t}"><input type="radio" name="wmcorner" value="${v}" aria-label="${t}" ${w.corner === v ? "checked" : ""}><span></span></label>`).join("")}
+        </div></div>
+        <div class="wm-ctrls">
+          <p class="small">Scegli l'angolo cliccando sull'anteprima.</p>
+          <label>Dimensione: <b id="wm-size-v">${w.size}%</b></label>
+          <input type="range" name="wmsize" min="3" max="60" value="${w.size}">
+          <label>Opacità: <b id="wm-op-v">${w.opacity}%</b></label>
+          <input type="range" name="wmopacity" min="10" max="100" value="${w.opacity}">
+          <label>Distanza dal bordo: <b id="wm-mg-v">${w.margin}%</b></label>
+          <input type="range" name="wmmargin" min="0" max="15" value="${w.margin}">
+        </div>
+      </div>
+      <p class="small">Dimensione e distanza sono rispetto al lato corto della foto: il watermark ha lo stesso peso a qualsiasi dimensione di esportazione. Finisce solo nei file esportati.</p>
+    </div>`,
     `Esporta ${ids.length.toLocaleString("it-IT")} file`, form => {
       form.mode.value = o.mode;
       const hint = () => {
@@ -2831,10 +2855,44 @@ async function exportDialog(ids, what) {
       form.mode.onchange = hint; hint();
       form.quality.oninput = () => $("#exp-q").textContent = form.quality.value;
       form.querySelector("[data-pick]").onclick = () => pickInto(form.dest, "dest");
+      // watermark: anteprima sulla prima foto, con la stessa regola dell'esportazione (fcimg)
+      const prev = $("#wm-prev"), photo = prev.querySelector(".wm-photo"), mark = prev.querySelector(".wm-mark");
+      const place = () => {
+        $("#wm-size-v").textContent = form.wmsize.value + "%";
+        $("#wm-op-v").textContent = form.wmopacity.value + "%";
+        $("#wm-mg-v").textContent = form.wmmargin.value + "%";
+        const W = photo.clientWidth, H = photo.clientHeight, mw = mark.naturalWidth, mh = mark.naturalHeight;
+        if (!W || !H || !mw || !mh || mark.hidden) return;
+        const short = Math.min(W, H), m = short * form.wmmargin.value / 100;
+        const k = Math.min(short * form.wmsize.value / 100 / Math.max(mw, mh), (W - 2 * m) / mw, (H - 2 * m) / mh);
+        const c = form.wmcorner.value || "br";
+        Object.assign(mark.style, {width: mw * k + "px", height: mh * k + "px", opacity: form.wmopacity.value / 100,
+          left: (c.endsWith("l") ? m : W - m - mw * k) + "px", top: (c.startsWith("t") ? m : H - m - mh * k) + "px"});
+      };
+      const loadMark = () => {
+        const p = form.wmpath.value.trim();
+        mark.hidden = true; prev.classList.remove("has-mark");
+        if (p) mark.src = `/api/watermark?path=${encodeURIComponent(p)}`;
+      };
+      // con il watermark visibile il suo angolo non mostra il pallino (lo coprirebbe)
+      mark.onload = () => { mark.hidden = false; prev.classList.add("has-mark"); place(); };
+      mark.onerror = () => { mark.hidden = true; prev.classList.remove("has-mark"); };
+      photo.onload = place;
+      photo.onerror = () => photo.classList.add("none");
+      form.wmon.onchange = () => { $("#wm-box").hidden = !form.wmon.checked; form.wmpath.required = form.wmon.checked; place(); };
+      form.wmpath.required = form.wmon.checked;
+      form.wmpath.onchange = loadMark;
+      form.querySelector("[data-pickwm]").onclick = async () => { await pickInto(form.wmpath, "image"); loadMark(); };
+      for (const el of [form.wmsize, form.wmopacity, form.wmmargin]) el.addEventListener("input", place);
+      form.querySelectorAll("[name=wmcorner]").forEach(el => el.onchange = place);
+      loadMark();
     });
   if (!f) return;
+  const wm = {on: f.wmon.checked, path: f.wmpath.value.trim(), corner: f.wmcorner.value || "br",
+              size: +f.wmsize.value, opacity: +f.wmopacity.value, margin: +f.wmmargin.value};
   const opts = {dest: f.dest.value.trim(), mode: f.mode.value, size: +f.size.value || 2048, quality: +f.quality.value, nogps: f.nogps.checked};
-  store.set("export", opts);
+  store.set("export", {...opts, wm});
+  if (wm.on) opts.wm = wm;
   await safe(async () => { await api("/api/export", {ids, options: opts}); toast("Esportazione avviata"); pollJobs(); });
 }
 async function exportSummary(r) {

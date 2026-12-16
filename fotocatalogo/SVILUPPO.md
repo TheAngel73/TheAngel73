@@ -149,6 +149,17 @@ saggio sotto luci da palco e confermati dalle foto di natura (mediana di giorno 
 passano da `fcimg serve` con `meta` (EXIF/GPS/IPTC dell'originale, `nogps`) e `max`/`width`/`height`.
 Valori non identici a Camera Raw (algoritmi Adobe non pubblici): stessi parametri, resa simile.
 
+**Watermark nell'esportazione.** Opzione `wm` di `/api/export` ({path, corner tl/tr/bl/br,
+size, opacity, margin} in %); `esporta.watermark_options` la controlla e la passa in frazioni a
+`fcimg export` (`--watermark`, `--wm-*`) o a `fcimg serve` (`"wm"`, DNG con sviluppo). Regola unica
+(struct `Watermark` in `fcimg.swift`, `_place_watermark` per Pillow, `place` nella finestra):
+il lato più lungo del watermark = size × il lato corto della foto, distanza dal bordo = margin ×
+il lato corto, senza mai uscire dalla foto; così orizzontali e verticali e ogni dimensione di
+esportazione hanno lo stesso peso. Si disegna dopo la rotazione, sui pixel finali (CGContext con
+`setAlpha`); l'immagine resta in memoria finché il file non cambia. Senza l'app (sips) non si può:
+l'esportazione si ferma con un messaggio. Anteprima: `GET /api/watermark?path=` (solo estensioni
+d'immagine, `WM_EXT`); scelta del file con il tipo `image` (`pick` in Swift e `pick_path`).
+
 **Apri / Apri con.** ⌘E e il pulsante «Apri» usano l'app predefinita (`open`); «Apri con» elenca le app
 di `fcimg apps` (`GET /api/openwith?id=`, poi `open -a`), «Altra app…» le fa scegliere con
 `choose application` (osascript). Il comando `photoshop` resta per compatibilità ma non è più nei menu.
