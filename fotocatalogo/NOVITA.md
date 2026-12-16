@@ -4,7 +4,7 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
-## 1.6.1 — in preparazione
+## 1.6.1 — dicembre 2026
 
 - **Importazione trascinando i file** di nuovo funzionante: dalla 1.3 diceva «Importati N file»
   senza importare nulla (e al secondo tentativo si fermava a metà). Ora, se qualcosa va storto,
