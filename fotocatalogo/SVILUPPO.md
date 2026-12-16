@@ -76,7 +76,13 @@ disco» o «tipo di file non riconosciuto», solo per l'ultimo DNG sviluppato; l
 si apriva). Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
 ombre con `CIHighlightShadowAdjust`; contrasto, bianchi, neri con una curva (`CIColorCurves` in sRGB);
 texture e chiarezza con `CIUnsharpMask` (raggio piccolo/grande); poi vividezza e saturazione. I
-coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. `POST /api/develop/render`
+coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. Luci in negativo e Ombre in
+positivo hanno in più una **curva globale** (in coda alla curva dei toni): tarata a dicembre 2026
+su 5 coppie di JPEG allineati pixel per pixel, sviluppati da Provinia e da Photoshop con gli stessi
+valori (Auto: luci −40…−62, ombre +28…+66). Scarto medio da 18 a 7 livelli su 255; dopo la curva la
+saturazione coincide già (±5%), quindi vividezza e saturazione restano come sono. Restano diverse
+le finestre bruciate (Camera Raw recupera le luci dai dati RAW) e un leggero alone scuro attorno ai
+soggetti chiari su fondo nero, dovuto a `CIHighlightShadowAdjust`. `POST /api/develop/render`
 {id, values, max} restituisce il JPEG. Nell'interfaccia (`devRender`) una richiesta alla volta e,
 se i valori sono cambiati intanto, subito un'altra con gli ultimi; nel frattempo il filtro SVG `#dvf`
 (`devPreview`) mostra la differenza dall'ultimo render arrivato (`DEV.base`). Su Linux senza fcimg

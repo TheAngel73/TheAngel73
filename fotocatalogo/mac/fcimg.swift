@@ -250,7 +250,12 @@ final class Developer {
         let C = num("Contrast2012") / 100 + max(0, dehaze) * 0.15
         let W = num("Whites2012") / 100 + max(0, dehaze) * 0.15, B = num("Blacks2012") / 100 - max(0, dehaze) * 0.08
         let Hp = max(0, H)
-        if C != 0 || W != 0 || B != 0 || Hp != 0 {
+        // Luci in negativo e Ombre in positivo di Camera Raw agiscono molto più della regolazione
+        // locale di Core Image: una curva globale in più, tarata su 5 coppie di JPEG sviluppati da
+        // Provinia e da Photoshop con gli stessi valori (dicembre 2026, scarto medio da 18 a 7 livelli
+        // su 255): le ombre più profonde si aprono, le luci (bianco compreso) si abbassano
+        let Sp = max(0, S), Hn = max(0, -H)
+        if C != 0 || W != 0 || B != 0 || Hp != 0 || Sp != 0 || Hn != 0 {
             let n = 256
             var data = [Float32]()
             data.reserveCapacity(n * 3)
@@ -274,6 +279,9 @@ final class Developer {
                 } else if B > 0 {
                     y = 1 - pow(1 - y, 1 + 1.3 * B * y)
                 }
+                y = min(1, max(0, y))
+                if Sp > 0 { y += 2.59 * Sp * y * pow(1 - y, 8.44) }
+                if Hn > 0 { y -= 0.226 * Hn * pow(y, 0.847) }
                 y = max(last, min(1, max(0, y)))          // sempre crescente
                 last = y
                 let c = Float32(y)

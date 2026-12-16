@@ -20,6 +20,9 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
   rifare le miniature (la 1.6 le avrebbe rifatte tutte).
 - Niente più «Errore nell'interfaccia» scrivendo in una finestra (es. «Nuova cartella») dopo aver
   aperto «Rinomina con nome e numero»: l'anteprima della rinomina restava attiva di nascosto.
+- Sviluppo dei DNG più simile a Photoshop quando **Luci** è in negativo e **Ombre** in positivo
+  (come fa l'Auto): ombre profonde più aperte e luci più contenute, invece della resa più contrastata
+  e satura di prima.
 - Ritocchi all'interfaccia:
   - pulsanti blu più leggibili;
   - bandierine e colori dell'etichetta più facili da cliccare;
