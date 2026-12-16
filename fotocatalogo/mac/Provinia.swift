@@ -6,6 +6,7 @@
 
 import Cocoa
 import WebKit
+import UniformTypeIdentifiers
 
 let port = 8765
 let baseURL = URL(string: "http://localhost:\(port)/")!
@@ -497,7 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                           : kind == "image" ? "Scegli l'immagine del watermark (meglio un PNG trasparente)"
                           : "Scegli il catalogo Lightroom (.lrcat)"
             if kind == "image" {
-                panel.allowedFileTypes = ["png", "jpg", "jpeg", "tif", "tiff", "gif", "webp", "heic", "psd"]
+                panel.allowedContentTypes = [.image]          // PNG, JPEG, TIFF, HEIC, PSD…
             }
             if kind == "folder" { panel.directoryURL = URL(fileURLWithPath: "/Volumes") }
             panel.beginSheetModal(for: window) { response in
