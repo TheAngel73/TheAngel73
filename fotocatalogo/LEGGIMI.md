@@ -1,10 +1,11 @@
 # Provinia
 
-Versione corrente e novità: [`NOVITA.md`](NOVITA.md)
+Versione corrente e novità: [`NOVITA.md`](NOVITA.md) · Manuale d'uso in breve:
+[`Manuale di Provinia.pdf`](Manuale%20di%20Provinia.pdf)
 
 Catalogo foto per Mac, pensato per sostituire la **Libreria** di Lightroom quando
-le foto si modificano in Photoshop. Non ha strumenti di sviluppo o ritocco: solo
-catalogazione.
+le foto si modificano in Photoshop. Oltre alla catalogazione, sviluppa i DNG con i cursori
+del pannello Base di Camera Raw; niente ritocco.
 
 - **Cartelle** come sul NAS, con o senza sottocartelle
 - **Raccolte e set di raccolte**: una foto può stare in quante raccolte vuoi, e il
@@ -220,8 +221,9 @@ rimozione foschia, vividezza e saturazione.
 - Anche nella griglia, muovendo i cursori del pannello, la foto in cima al pannello mostra subito
   le modifiche (approssimate mentre trascini, poi lo sviluppo vero).
 - **Miniature e anteprime** dei DNG regolati in Provinia mostrano le modifiche: vengono sviluppate
-  dal RAW (un attimo più lente da preparare la prima volta). Quelle dei DNG regolati solo in
-  Lightroom o Camera Raw restano l'anteprima salvata da Adobe nel file, già giusta.
+  dal RAW (un attimo più lente da preparare la prima volta). Anche quelle dei DNG regolati in
+  Photoshop o Camera Raw dopo l'importazione, perché Adobe non sempre aggiorna l'anteprima nel
+  file. Per gli altri DNG si usa l'anteprima salvata nel file.
 - **Esporta JPEG** applica lo sviluppo ai DNG che hanno regolazioni (di Provinia, Camera Raw o
   Lightroom), con lo sviluppo di macOS: simile a quello di Adobe, non identico.
 

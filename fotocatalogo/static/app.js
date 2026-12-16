@@ -40,14 +40,18 @@ const store = {
   set(k, v) { try { localStorage.setItem(skey(k), JSON.stringify(v)); } catch {} },
 };
 // Larghezza dei pannelli laterali: si trascina il bordo, doppio clic torna alla misura normale.
-// Vale per tutti i cataloghi (localStorage diretto, non store). Alla griglia restano almeno 420 px.
+// Vale per tutti i cataloghi (localStorage diretto, non store). Alla griglia restano almeno 420 px
+// (560 se la finestra è stretta).
 function panelResize(gripSel, panelSel, prop, key, MIN, DEF, MAXW, dir) {
   const grip = $(gripSel), lay = $("#layout");
   const other = () => prop === "--side-w" ? $("#info").getBoundingClientRect().width : $("#sidebar").getBoundingClientRect().width;
-  const max = () => Math.max(MIN, Math.min(MAXW, innerWidth - other() - 420));
+  // finestra stretta (sotto i 1200 px): pannelli un po' più sottili e più spazio alla griglia
+  const narrow = () => innerWidth < 1200;
+  const min = () => narrow() ? Math.round(MIN * .85) : MIN;
+  const max = () => Math.max(min(), Math.min(MAXW, innerWidth - other() - (narrow() ? 560 : 420)));
   const stored = () => { try { return +localStorage.getItem(key) || DEF; } catch { return DEF; } };
   const set = (w, save) => {
-    w = Math.round(Math.max(MIN, Math.min(max(), w)));
+    w = Math.round(Math.max(min(), Math.min(max(), w)));
     lay.style.setProperty(prop, w + "px");
     if (save) try { localStorage.setItem(key, String(w)); } catch {}
   };
@@ -137,7 +141,12 @@ async function loadPage(p) {
     for (const it of data.items) { VERS.set(it.id, it.v); if (it.p) PAIR.set(it.id, it.p); else PAIR.delete(it.id);
       if (it.s) STACK.set(it.id, it.s); else STACK.delete(it.id); }
     S.pages.set(p, data.items);
-    $("#view-count").textContent = `· ${data.total.toLocaleString("it-IT")} ${S.scope === "video" ? "video" : "foto"}`;
+    // le coppie JPG + RAW contano come una foto: se i file sono di più lo dice, così il numero
+    // torna con quello della barra laterale (che conta i file)
+    const vc = $("#view-count"), nf = data.files || data.total;
+    vc.textContent = `· ${data.total.toLocaleString("it-IT")} ${S.scope === "video" ? "video" : "foto"}` +
+      (nf > data.total ? ` (${nf.toLocaleString("it-IT")} file)` : "");
+    vc.title = nf > data.total ? `${(nf - data.total).toLocaleString("it-IT")} coppie JPG + RAW con lo stesso nome contano come una foto sola` : "";
     layout();
   } catch (e) { toast(e.message, true); }
   finally { S.loading.delete(p); }
@@ -165,6 +174,9 @@ function emptyMessage() {
   const f = activeFilters();
   if (f.length) return `Nessuna foto corrisponde ${f.length > 1 ? "ai filtri" : "al filtro"}: <b>${f.map(x => esc(x.text)).join(" · ")}</b>.
     <br><button class="primary" data-clear-filters>Togli i filtri</button>`;
+  const [k, v] = S.scope.split(":");
+  const c = k === "collection" && S.tree && S.tree.collections.find(c => c.id == v);
+  if (c && !c.set) return `La raccolta «${esc(c.name)}» è vuota.<br>Per aggiungere foto trascinale dalla griglia sul suo nome qui a sinistra,<br>oppure selezionale e premi <b>C</b>.`;
   return "Nessuna foto in questa vista.";
 }
 space.addEventListener("click", e => { if (e.target.closest("[data-clear-filters]")) clearFilters(); });
@@ -317,8 +329,8 @@ function makeCell(it, i) {
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
-    ${it.d ? `<span class="devmark${it.f === 1 ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
-    ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : ""}
+    ${it.d ? `<span class="devmark${it.f ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
+    ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : it.f === -1 ? `<span class="flag rej" title="Scartata">${ICON.x}</span>` : ""}
     <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
   const img = el.querySelector("img");
   if (!img) return el;
@@ -662,7 +674,7 @@ collTree.addEventListener("drop", e => {
   const photos = dragIds(e.dataTransfer);
   if (photos.length) return addToCollection(+li.dataset.coll, photos);
   const coll = e.dataTransfer.getData("application/x-fc-coll");
-  if (coll && coll !== li.dataset.coll) safe(async () => {
+  if (coll && coll !== li.dataset.coll && !collMoveClash(+coll, +li.dataset.coll)) safe(async () => {
     await api(`/api/collections/${coll}/update`, {parent: +li.dataset.coll});
     S.expanded.add("c" + li.dataset.coll); await loadTree();
   });
@@ -672,7 +684,7 @@ const collHeader = collTree.parentElement.querySelector("h3");
 collHeader.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("application/x-fc-coll")) e.preventDefault(); });
 collHeader.addEventListener("drop", e => {
   const coll = e.dataTransfer.getData("application/x-fc-coll");
-  if (coll) safe(async () => { await api(`/api/collections/${coll}/update`, {parent: null}); await loadTree(); });
+  if (coll && !collMoveClash(+coll, null)) safe(async () => { await api(`/api/collections/${coll}/update`, {parent: null}); await loadTree(); });
 });
 
 // ================================================================ raccolte
@@ -698,12 +710,37 @@ async function addToCollection(cid, ids) {
 }
 function rememberColl(cid) { store.set("recentColl", [cid, ...store.get("recentColl", []).filter(x => x !== cid)].slice(0, 8)); }
 
+// due raccolte (o set) con lo stesso nome nello stesso set non si distinguerebbero: il nome va cambiato
+function collTwin(name, par, exceptId = null) {
+  const n = name.trim().toLocaleLowerCase("it");
+  return n && S.tree.collections.find(c => c.id !== exceptId && (c.parent || null) === par && c.name.trim().toLocaleLowerCase("it") === n);
+}
+// spostamento trascinando: se nel set di arrivo c'è già lo stesso nome lo dice e non sposta
+function collMoveClash(cid, par) {
+  const c = S.tree.collections.find(c => c.id === cid);
+  if (!c || (c.parent || null) === par) return false;
+  const twin = collTwin(c.name, par, cid);
+  if (!twin) return false;
+  const dove = par ? `nel set «${S.tree.collections.find(x => x.id === par)?.name || ""}»` : "al primo livello";
+  toast(`Non spostata: ${dove} c'è già ${twin.set ? "un set" : "una raccolta"} «${twin.name}». Rinominala prima di spostarla.`, true);
+  return true;
+}
+function collNameCheck(form, exceptId = null) {
+  const msg = form.querySelector(".name-dup");
+  const chk = () => {
+    const dup = collTwin(form.name.value, +form.parent.value || null, exceptId);
+    const t = dup ? `In questo set c'è già ${dup.set ? "un set" : "una raccolta"} con questo nome: scegline un altro.` : "";
+    form.name.setCustomValidity(t); msg.textContent = t; msg.hidden = !t;
+  };
+  form.name.addEventListener("input", chk); form.parent.addEventListener("change", chk); chk();
+}
 async function newCollection(isSet, ids = [], parentOverride) {
   const parent = parentOverride !== undefined ? parentOverride : (() => { const [k, v] = S.scope.split(":"); const c = k === "collection" && S.tree.collections.find(c => c.id == v); return c ? (c.set ? c.id : c.parent) : null; })();
   const f = await dialog(isSet ? "Nuovo set di raccolte" : "Nuova raccolta", `
     <label>Nome</label><input type="text" name="name" required autofocus>
+    <p class="name-dup" hidden></p>
     <label>Dentro il set</label><select name="parent">${setOptions(parent)}</select>
-    ${!isSet && ids.length ? `<p>Verranno aggiunte le ${ids.length} foto selezionate.</p>` : ""}`, "Crea");
+    ${!isSet && ids.length ? `<p>Verranno aggiunte le ${ids.length} foto selezionate.</p>` : ""}`, "Crea", form => collNameCheck(form));
   if (!f) return;
   await safe(async () => {
     const r = await api("/api/collections", {name: f.name.value, parent: +f.parent.value || null, set: isSet, ids});
@@ -717,7 +754,8 @@ async function editCollection(cid) {
   const c = S.tree.collections.find(c => c.id === cid);
   const f = await dialog(c.set ? "Modifica set" : "Modifica raccolta", `
     <label>Nome</label><input type="text" name="name" value="${esc(c.name)}" required>
-    <label>Dentro il set</label><select name="parent">${setOptions(c.parent, c.id)}</select>`, "Salva");
+    <p class="name-dup" hidden></p>
+    <label>Dentro il set</label><select name="parent">${setOptions(c.parent, c.id)}</select>`, "Salva", form => collNameCheck(form, c.id));
   if (!f) return;
   await safe(async () => { await api(`/api/collections/${cid}/update`, {name: f.name.value, parent: +f.parent.value || null}); await loadTree(); $("#view-title").textContent = scopeTitle(S.scope); });
 }
@@ -822,21 +860,21 @@ Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.pat
     <div class="icard">
       <div class="ic-head">File</div>
       <table>
+        <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}" title="Mostra la cartella">${esc(folder)}</a></td></tr>
         <tr><td>Formato</td><td>${esc((d.ext || "").toUpperCase())}</td></tr>
         ${d.width ? `<tr><td>Dimensioni</td><td>${d.width} × ${d.height}${mp ? ` <span class="dim">· ${String(mp).replace(".", ",")} MP</span>` : ""}</td></tr>` : ""}
         ${d.mtime ? `<tr><td>Ultima modifica</td><td>${fmtStamp(d.mtime)}</td></tr>` : ""}
         ${d.missing ? `<tr><td>Stato</td><td style="color:var(--red)">File non trovato</td></tr>` : ""}
       </table>
     </div>
-    <div class="icard">
-      <div class="ic-head">Posizione</div>
+    ${d.place || d.gps_lat != null ? `<div class="icard">
+      <div class="ic-head">Luogo dello scatto</div>
       <table>
-        <tr><td>Cartella</td><td><a href="#" data-goto="folder:${d.folder_id}">${esc(folder)}</a></td></tr>
         ${d.place ? `<tr><td>Luogo</td><td><a href="#" data-search-place="${esc(d.place.replace(/^vicino a /, "").split(",")[0])}" title="Cerca le foto scattate qui">${esc(d.place)}</a></td></tr>` : ""}
         ${d.gps_lat != null ? `<tr><td>GPS</td><td>${fmtCoord(d.gps_lat, d.gps_lon)}<br>
           <a href="#" data-map-focus="${d.gps_lat},${d.gps_lon}">Sulla mappa</a> · <a href="#" data-apple-maps="${d.gps_lat},${d.gps_lon}">Apri in Mappe</a></td></tr>` : ""}
       </table>
-    </div>
+    </div>` : ""}
     <div class="ifoot">In catalogo dal ${fmtDate(d.added_at)}</div>`;
   drawHisto(box.querySelector(".histo"), id);
   fillStackRow(box);
@@ -1378,7 +1416,7 @@ function showMulti(box) {
     ${ndng ? `<h4>Sviluppo <span class="n">${ndng.toLocaleString("it-IT")} DNG</span></h4>
     <div class="row"><button data-act="dev-auto" title="Esposizione, contrasto, luci, ombre, bianchi, neri e vividezza calcolati da ogni foto">Auto</button><button data-act="dev-awb" title="Temperatura e tinta calcolate da ogni foto">Bilanciamento auto</button></div>
     <div class="row"><button data-act="dev-paste" title="⇧⌘V"${DEVCLIP ? "" : " disabled"}>Incolla impostazioni</button><button data-act="dev-reset">Reimposta</button></div>` : ""}
-    <h4>Apri</h4>
+    <h4>Azioni</h4>
     ${actionRows(false)}`;
 }
 
@@ -1625,8 +1663,12 @@ function loupeApply(animate = false) {
   limg.style.transform = `translate(${L.bx + L.tx}px, ${L.by + L.ty}px)`;
   stage.classList.toggle("zoomed", L.z > 1.01);
   const z100 = L.natW ? L.natW / L.fitW : 0;
+  // Adatta e 100% sono pulsanti; le altre misure (rotellina, + e −) compaiono accanto in percentuale
+  const fit = Math.abs(L.z - 1) < 0.01, real = !!z100 && Math.abs(L.z - z100) < 0.01;
+  $("#loupe-zoombox [data-z=fit]").classList.toggle("on", fit);
+  $("#loupe-zoombox [data-z='100']").classList.toggle("on", real);
   $("#loupe-zoom").textContent = L.full === "loading" ? "Caricamento a piena risoluzione…"
-    : Math.abs(L.z - 1) < 0.01 ? "Adatta" : z100 ? Math.round(L.z / z100 * 100) + "%" : Math.round(L.z * 100) + "%";
+    : fit || real ? "" : z100 ? Math.round(L.z / z100 * 100) + "%" : Math.round(L.z * 100) + "%";
 }
 function loupeZoomAt(px, py, z, animate = false) {
   const z100 = L.natW ? L.natW / L.fitW : 1;
@@ -1668,6 +1710,15 @@ async function loupeStep(d) {
   if (!itemAt(i)) await loadPage(Math.floor(i / PAGE));
   ensureVisible(i); openLoupe(i);
 }
+$("#loupe-back").onclick = () => closeLoupe();
+$("#loupe-zoombox").addEventListener("click", async e => {
+  const b = e.target.closest("[data-z]"); if (!b) return;
+  b.blur();
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (b.dataset.z === "fit") { L.z = 1; L.tx = L.ty = 0; return loupeApply(true); }
+  await loupeLoadFull();
+  loupeZoomAt(W / 2, H / 2, L.natW ? L.natW / L.fitW : 2, true);
+});
 $("#loupe-pair").onclick = e => { e.currentTarget.blur(); const it = itemAt(loupeIdx); openLoupe(loupeIdx, L.raw ? null : pairAlt(it)); };
 // miniature della pila nella barra della vista ingrandita
 async function loupeStackRow(it, showId) {
@@ -1798,7 +1849,10 @@ document.addEventListener("keydown", async e => {
 
 // ================================================================ finestre di dialogo
 function dialog(title, html, okLabel = "OK", setup) {
-  const dlg = $("#dlg"), form = $("#dlg-form");
+  // un modulo nuovo a ogni finestra: gli ascoltatori aggiunti da una finestra (es. l'anteprima di
+  // Rinomina) non devono restare attivi nelle successive, che riusano lo stesso <dialog>
+  const dlg = $("#dlg"), old = $("#dlg-form"), form = old.cloneNode(false);
+  old.replaceWith(form);
   form.innerHTML = `<h2>${esc(title)}</h2>${html}<div class="btns"><button type="button" value="cancel" data-cancel>${okLabel ? "Annulla" : "Chiudi"}</button>${okLabel ? `<button class="primary" value="ok">${esc(okLabel)}</button>` : ""}</div>`;
   return new Promise(resolve => {
     let done = false;
@@ -2274,6 +2328,7 @@ async function photoMenu() {
       {label: "Scartata", key: "X", checked: d && d.flag === -1, run: () => setMeta({flag: -1})},
       {label: "Nessuna", key: "U", checked: d && !d.flag, run: () => setMeta({flag: 0})}]},
     {label: "Aggiungi parole chiave…", key: "⌘K", run: COMMANDS.keywords},
+    d && d.keywords.length && {label: "Togli parola chiave", sub: d.keywords.map(kw => ({label: kw.name, run: () => safe(async () => { await api("/api/keywords", {ids: selIds(), remove: [kw.id]}); await loadTree(); showInfo(true); })}))},
     devInSelection() && {label: "Sviluppo", sub: [
       one && {label: "Copia impostazioni", key: "⇧⌘C", run: COMMANDS.devCopy},
       {label: DEVCLIP ? "Incolla impostazioni" : "Incolla impostazioni (prima copiale)", key: "⇧⌘V", disabled: !DEVCLIP, run: COMMANDS.devPaste},
@@ -2284,17 +2339,16 @@ async function photoMenu() {
     one && {label: "Rinomina", key: "F2", run: COMMANDS.renameSel},
     {label: one ? "Rinomina con nome e numero…" : `Rinomina ${n.toLocaleString("it-IT")} file…`, key: one ? "" : "F2", run: COMMANDS.renameNum},
     {label: "Sposta in…", run: COMMANDS.moveSel},
-    {label: "Ruota a sinistra", key: "⌘←", run: COMMANDS.rotateLeft},
-    {label: "Ruota a destra", key: "⌘→", run: COMMANDS.rotateRight},
+    {label: "Ruota", sub: [{label: "A sinistra", key: "⌘←", run: COMMANDS.rotateLeft}, {label: "A destra", key: "⌘→", run: COMMANDS.rotateRight}]},
     {label: `Esporta ${one ? "la foto" : "le foto"} in JPEG…`, key: "⇧⌘E", run: COMMANDS.exportSel},
     rawInSelection() && {label: "Converti (RAW → DNG, immagini → JPEG)…", run: COMMANDS.convertDng},
     "-",
-    {label: `Elimina ${one ? "il file" : n.toLocaleString("it-IT") + " file"} dal disco…`, key: "⌘⌫", danger: true, run: COMMANDS.deleteFiles},
-    missingInSelection() && {label: "Rimuovi dal catalogo (file mancanti)…", danger: true, run: () => removeMissing(selIds())},
-    d && d.keywords.length && {label: "Togli parola chiave", sub: d.keywords.map(kw => ({label: kw.name, run: () => safe(async () => { await api("/api/keywords", {ids: selIds(), remove: [kw.id]}); await loadTree(); showInfo(true); })}))},
-    "-",
     d && {label: "Vai alla cartella", run: () => setScope("folder:" + d.folder_id)},
     d && {label: "Copia percorso del file", run: () => copyText(d.path)},
+    // in fondo e staccate dal resto: sono le uniche che cancellano
+    "-",
+    {label: `Elimina ${one ? "il file" : n.toLocaleString("it-IT") + " file"} dal disco…`, key: "⌘⌫", danger: true, run: COMMANDS.deleteFiles},
+    missingInSelection() && {label: "Rimuovi dal catalogo (file mancanti)…", danger: true, run: () => removeMissing(selIds())},
   ];
 }
 
@@ -2924,15 +2978,17 @@ async function renameDialog(ids) {
       const ok_btn = form.querySelector("button.primary");
       let t;
       const preview = () => { clearTimeout(t); t = setTimeout(async () => {
+        if (!form.isConnected) return;                 // finestra già chiusa e sostituita
         try {
           const r = await api("/api/rename/preview", {ids, options: opts(form)});
+          if (!form.isConnected) return;
           ok = !r.nconflicts && r.total > 0;
           ok_btn.disabled = !ok;
           $("#ren-prev").innerHTML = r.rows.map(([a, b]) => `<div>${esc(a)} <span class="setname">→</span> <b>${esc(b)}</b></div>`).join("") +
             (r.total > r.rows.length ? `<div class="small">… e altri ${(r.total - r.rows.length).toLocaleString("it-IT")}</div>` : "") +
             (r.nconflicts ? `<div class="cs-err">Impossibile: ${r.nconflicts} nomi già occupati, es. «${esc(r.conflicts[0][0])}» (${esc(r.conflicts[0][1])}). Cambia nome o primo numero.</div>` : "") +
             (r.skipped.length ? `<div class="small">Saltati ${r.skipped.length} file mancanti.</div>` : "");
-        } catch (e) { ok = false; ok_btn.disabled = true; $("#ren-prev").innerHTML = `<div class="cs-err">${esc(e.message)}</div>`; }
+        } catch (e) { ok = false; ok_btn.disabled = true; const pv = form.querySelector("#ren-prev"); if (pv) pv.innerHTML = `<div class="cs-err">${esc(e.message)}</div>`; }
       }, 200); };
       form.addEventListener("input", preview); form.addEventListener("change", preview); preview();
     });
@@ -3082,7 +3138,9 @@ async function importDrop(dt, fid) {
       try {
         const q = new URLSearchParams({folder: fid, path: it.path, mtime: it.file.lastModified || ""});
         const r = await fetch(`/api/upload?${q}`, {method: "PUT", body: it.file});
-        const d = await r.json().catch(() => ({}));
+        // una risposta che non è del motore (errore HTTP, pagina HTML) non è un file importato
+        const d = await r.json().catch(() => ({error: `risposta inattesa del motore (${r.status})`}));
+        if (!r.ok && !d.error && !d.skipped) d.error = `errore ${r.status}`;
         if (d.error) skipped.push([it.path, d.error]); else if (d.skipped) skipped.push([it.path, d.skipped]); else ok++;
       } catch (e) { skipped.push([it.path, e.message]); }
       done++; show();

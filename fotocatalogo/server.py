@@ -772,7 +772,8 @@ def list_photos(q):
     thumbs.PREFETCH.add(cat, THUMB_DIR, [r["id"] for r in rows if not r["missing"]])
     # th: miniatura già pronta (1), impossibile (-1) o da creare (0): la griglia mostra
     # subito quelle pronte e chiede le altre con /api/thumbs/want
-    return {"total": total, "offset": offset, "items": [
+    # files: quanti file ci sono davvero, contando anche i RAW nascosti dietro il JPG gemello
+    return {"total": total, "files": total + len(partners), "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
          "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
          "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]), "rt": r["root_id"],
@@ -1590,6 +1591,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json([j.as_dict() for j in JOBS.values()])
             if u.path == "/api/duplicates":
                 return self.send_json(gestione_file.LAST)
+            return self.not_found()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self.send_json({"error": str(e)}, 500)
+
+    def do_PUT(self):
+        """Importazione di un file trascinato nella finestra: /api/upload?folder=ID&path=sotto/nome.ext&mtime=ms"""
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        left = int(self.headers.get("Content-Length") or 0)
+
+        def drain():
+            nonlocal left
+            while left > 0:
+                left -= len(self.rfile.read(min(left, CHUNK)))
+        try:
             if u.path != "/api/upload" or cat is None:
                 drain()
                 return self.send_json({"error": "Nessun catalogo aperto"}, 409)

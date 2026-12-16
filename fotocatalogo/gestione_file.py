@@ -371,9 +371,19 @@ def move(cat, ids, folder_id, job):
                             _move_file(side, target)
                         except OSError:
                             pass
+                # data e dimensione come le vede ora il NAS (spostando tra volumi la data può
+                # perdere i decimali): il file non deve sembrare «cambiato» ai controlli successivi
+                try:
+                    st = os.stat(os.path.join(dest, name))
+                    size_mtime = (st.st_size, st.st_mtime)
+                except OSError:
+                    size_mtime = None
                 with cat.write_lock:
                     db.execute("UPDATE photos SET folder_id=?, missing=0 WHERE id=?", (folder_id, pid))
+                    if size_mtime:
+                        db.execute("UPDATE photos SET size=?, mtime=? WHERE id=?", (*size_mtime, pid))
                     db.commit()
+                thumbs.path_changed(pid)
                 res["spostate"] += 1
         except Exception as e:  # noqa: BLE001
             res["errori"].append([name, getattr(e, "strerror", None) or str(e)])
@@ -535,6 +545,7 @@ def rename(cat, ids, opts, job):
                     db.execute("UPDATE photos SET filename=?, ext=? WHERE id=?",
                                (p["new"], os.path.splitext(p["new"])[1].lstrip(".").lower(), p["id"]))
                     db.commit()
+                thumbs.path_changed(p["id"])
             except Exception as e:  # noqa: BLE001
                 db.rollback()
                 try:
@@ -605,6 +616,7 @@ def recover_renames(cat, root_id, rel, dirpath, filenames):
                 cat.db.execute("UPDATE photos SET filename=?, ext=?, missing=0 WHERE id=?",
                                (nfc(final), final.rsplit(".", 1)[-1].lower() if "." in final else "", pid))
                 cat.db.commit()
+        thumbs.path_changed(pid)
     return names
 
 

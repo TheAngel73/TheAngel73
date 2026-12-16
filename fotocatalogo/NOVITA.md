@@ -4,6 +4,43 @@ Le versioni di Provinia, dalla più recente. Ogni versione si può scaricare dal
 **Releases** del repository su GitHub; il numero della versione installata si legge in
 **Provinia → Informazioni su Provinia**.
 
+## 1.6.1 — dicembre 2026
+
+- **Importazione trascinando i file** di nuovo funzionante: dalla 1.3 diceva «Importati N file»
+  senza importare nulla (e al secondo tentativo si fermava a metà). Ora, se qualcosa va storto,
+  l'elenco dei file non importati dice il perché.
+- Le foto spostate o rinominate con Provinia hanno subito la miniatura: prima, se Provinia l'aveva
+  cercata durante lo spostamento, restava il riquadro vuoto per qualche minuto.
+- Le foto spostate trascinandole su una cartella non rifanno più la miniatura qualche minuto dopo:
+  la 1.6 le credeva modificate perché la data del file, sul NAS, perdeva i decimali.
+- Un DNG regolato in Photoshop (Camera Raw) e salvato: tornando a Provinia miniatura e foto grande
+  mostrano le nuove regolazioni. Prima restava la foto vecchia, perché Photoshop non sempre
+  aggiorna l'anteprima dentro il DNG: ora Provinia la sviluppa lei dal RAW.
+- Sincronizza su foto importate da Lightroom e mai sincronizzate registra dimensione e data senza
+  rifare le miniature (la 1.6 le avrebbe rifatte tutte).
+- Niente più «Errore nell'interfaccia» scrivendo in una finestra (es. «Nuova cartella») dopo aver
+  aperto «Rinomina con nome e numero»: l'anteprima della rinomina restava attiva di nascosto.
+- Sviluppo dei DNG più simile a Photoshop quando **Luci** è in negativo e **Ombre** in positivo
+  (come fa l'Auto): ombre profonde più aperte e luci più contenute, invece della resa più contrastata
+  e satura di prima.
+- Ritocchi all'interfaccia:
+  - pulsanti blu più leggibili;
+  - bandierine e colori dell'etichetta più facili da cliccare;
+  - l'intestazione della griglia dice anche quanti file ci sono quando le coppie JPG + RAW contano
+    come una foto («397 foto (406 file)»), così il numero torna con quello della barra laterale.
+- Vista ingrandita: pulsante **‹ Griglia** per tornare indietro e scelta **Adatta / 100%**.
+- Menu col tasto destro e menu **Foto** più corti (rotazioni in «Ruota», impostazioni di sviluppo
+  in «Sviluppo»); «Elimina…» sta in fondo, lontano dalle altre voci.
+- Pannello informazioni: la cartella è nella scheda «File»; la scheda «Luogo dello scatto» compare
+  solo per le foto con posizione.
+- Una raccolta vuota spiega come aggiungere le foto.
+- Non si possono più creare due raccolte (o set) con lo stesso nome nello stesso set, nemmeno
+  trascinandone una dentro un set: Provinia avvisa e non la sposta.
+- Le foto scartate hanno una ✕ rossa sulla miniatura.
+- Con la finestra stretta i pannelli laterali si restringono e lasciano più spazio alla griglia.
+- Testi secondari e icone grigie un po' più chiari; icone dello zoom delle miniature più grandi;
+  con più foto selezionate la sezione dei comandi si chiama «Azioni».
+
 ## 1.6 — dicembre 2026
 
 Lo **sviluppo automatico** dei DNG, tarato sulle scelte di Lightroom, anche su tante foto insieme;

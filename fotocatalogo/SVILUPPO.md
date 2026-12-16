@@ -39,6 +39,11 @@ italiano**, con parole semplici e senza gergo.
 4. **NAS scollegato**: non si segna niente come mancante e non si cancella niente.
 5. **Ogni errore annulla la modifica in sospeso al database** (`rollback()` in `server.py`):
    senza, il catalogo resta occupato e tutto si blocca.
+6. **Interfaccia leggibile** (revisione di dicembre 2026):
+   - il testo bianco va su `--accent-fill` (`#2d6cc0`, contrasto 5,2:1), non su `--accent`
+     (3,3:1), che resta per bordi, cornici e segni;
+   - i controlli che si cliccano spesso (etichette, bandierine) hanno almeno 30 px di area utile;
+   - le voci che cancellano stanno in fondo ai menu, dopo un separatore.
 
 ## File
 
@@ -71,7 +76,13 @@ disco» o «tipo di file non riconosciuto», solo per l'ultimo DNG sviluppato; l
 si apriva). Esposizione e bilanciamento vanno nel `CIRAWFilter`; luci e
 ombre con `CIHighlightShadowAdjust`; contrasto, bianchi, neri con una curva (`CIColorCurves` in sRGB);
 texture e chiarezza con `CIUnsharpMask` (raggio piccolo/grande); poi vividezza e saturazione. I
-coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. `POST /api/develop/render`
+coefficienti si tarano a occhio sul Mac confrontando con Camera Raw. Luci in negativo e Ombre in
+positivo hanno in più una **curva globale** (in coda alla curva dei toni): tarata a dicembre 2026
+su 5 coppie di JPEG allineati pixel per pixel, sviluppati da Provinia e da Photoshop con gli stessi
+valori (Auto: luci −40…−62, ombre +28…+66). Scarto medio da 18 a 7 livelli su 255; dopo la curva la
+saturazione coincide già (±5%), quindi vividezza e saturazione restano come sono. Restano diverse
+le finestre bruciate (Camera Raw recupera le luci dai dati RAW) e un leggero alone scuro attorno ai
+soggetti chiari su fondo nero, dovuto a `CIHighlightShadowAdjust`. `POST /api/develop/render`
 {id, values, max} restituisce il JPEG. Nell'interfaccia (`devRender`) una richiesta alla volta e,
 se i valori sono cambiati intanto, subito un'altra con gli ultimi; nel frattempo il filtro SVG `#dvf`
 (`devPreview`) mostra la differenza dall'ultimo render arrivato (`DEV.base`). Su Linux senza fcimg
@@ -187,6 +198,12 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   massimo una volta al minuto per foto, di nuovo al `focus` e 6 s dopo: la cache SMB del Mac può
   mostrare ancora per qualche secondo il file appena tolto); il server fa `os.path.exists` e
   segna `missing` in un senso o nell'altro, saltando le radici non raggiungibili.
+- **Confronto dei file** (`catalog.file_state`): data con 1 s di tolleranza (spostando sul NAS si
+  perdono i decimali e il file sembrava cambiato) e, se il catalogo non aveva dimensione o data
+  (foto da Lightroom), solo registrazione («fill»), senza rileggere né buttare miniature.
+- **DNG cambiati in altre app**: `_apply_changes` mette `devp=1`, perché Camera Raw / Photoshop non
+  sempre aggiorna l'anteprima incorporata; le miniature si sviluppano dal RAW con le regolazioni del
+  file (`thumbs._dev_values`).
 - **File cambiati** (salvati da un'altra app): il file della miniatura ha come nome solo l'id,
   quindi va buttato (`thumbs.drop_cached`) quando cambia il file; lo fa `Catalog.on_changed`,
   collegato in `open_catalog`, chiamato da `scan_root`, `_sync_dir` e `refresh_files` (stessa
@@ -316,6 +333,13 @@ del testo se si sta scrivendo (`fc.undoHere()`). La navigazione non entra nel re
      punterebbe al `main` vecchio);
   4. controllare con `gh api …/git/refs/tags` e che lo zip sia allegato; riallineare il ramo
      (`git merge --ff-only origin/main`).
+
+## Manuale in PDF
+
+`Manuale di Provinia.pdf` (per chi usa l'app, breve) si scrive in `manuale/manuale.html` e si crea
+con `node manuale/crea_pdf.js` (Playwright con Chromium; per unire la copertina servono `pdfunite`
+o `pypdf`). Versione e mese vengono da `VERSIONE` e dalla data. Ad ogni rilascio: aggiornare il
+manuale se le funzioni sono cambiate e rigenerare il PDF.
 
 ## Come provare le modifiche
 
