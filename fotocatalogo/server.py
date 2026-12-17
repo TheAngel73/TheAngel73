@@ -530,6 +530,15 @@ def facets(q):
     by_ext = {r[0]: r[1] for r in db.execute(f"SELECT p.ext, count(*) FROM photos p WHERE {w} GROUP BY p.ext", a)}
     out["ext"] = [{"label": lab, "value": val, "n": sum(by_ext.get(e, 0) for e in val.split(","))}
                   for lab, val in EXT_GROUPS]
+    w, a = base({"var"})
+    idx = variant_index()
+    every = set().union(*idx.values()) if idx else set()
+    seen = set()
+    if every:
+        allv = ",".join(map(str, sorted(every)))
+        seen = {r[0] for r in db.execute(f"SELECT p.id FROM photos p WHERE ({w}) AND p.id IN ({allv})", a)}
+    out["var"] = ([{"label": "Tutte le varianti", "value": "*", "n": len(seen)}] if seen else []) + [
+        {"label": k, "value": k, "n": len(idx.get(k, set()) & seen)} for k in varianti.suffissi()]
     w, a = base({"year"})
     out["year"] = [{"value": r[0], "n": r[1]} for r in db.execute(
         f"""SELECT substr(p.capture_time,1,4) AS y, count(*) FROM photos p WHERE {w} AND p.capture_time IS NOT NULL
@@ -595,6 +604,10 @@ def build_query(q):
         exts = [e.strip().lower() for e in q["ext"].split(",") if e.strip()]
         where.append(f"p.ext IN ({','.join('?' * len(exts))})")
         args += exts
+    if q.get("var"):                        # varianti: «*» tutte, altrimenti un suffisso (es. «bn»)
+        idx = variant_index()
+        ids = set().union(*idx.values()) if q["var"] == "*" else idx.get(q["var"].lower(), set())
+        where.append(f"p.id IN ({','.join(map(str, sorted(ids))) or '0'})")
     if q.get("year"):
         where.append("substr(p.capture_time,1,4) = ?")
         args.append(q["year"])
@@ -635,14 +648,14 @@ _STEM = "lower(substr({a}.filename, 1, length({a}.filename) - length({a}.ext) - 
 _PAIR_CACHE = {}
 
 
-def pair_map(where, args):
+def pair_map(where, args, variants=True):
     """Gruppi della vista: {id della foto mostrata: {"p": {id, x} del RAW gemello, "w": varianti}}.
     Un solo passaggio sulle foto della vista (solo i formati che possono far parte di un gruppo),
     poi l'abbinamento in Python per cartella e nome. Prima era una sottoquery correlata in SQL:
     con un set di 17 000 foto impiegava 100 s. Risultato tenuto in memoria finché il catalogo
     (o la lista dei suffissi) non cambia: pagine successive, conteggi."""
     db = cat.db
-    suff = tuple(varianti.suffissi())
+    suff = tuple(varianti.suffissi()) if variants else ()
     key = (id(cat), where, tuple(args), suff, db.execute("PRAGMA data_version").fetchone()[0], db.total_changes)
     hit = _PAIR_CACHE.get(key)
     if hit is not None:
@@ -714,6 +727,37 @@ def pair_map(where, args):
     return out
 
 
+_VAR_INDEX = {}
+
+
+def variant_index():
+    """Varianti di tutto il catalogo, per il filtro: {suffisso: set di id}. Stessa regola della
+    griglia (varianti.raggruppa per cartella). Tenuto in memoria finché il catalogo non cambia."""
+    db = cat.db
+    suff = tuple(varianti.suffissi())
+    key = (id(cat), suff, db.execute("PRAGMA data_version").fetchone()[0], db.total_changes)
+    if _VAR_INDEX.get("key") == key:
+        return _VAR_INDEX["out"]
+    out = {}
+    if suff:
+        fine = tuple(suff)
+        exts = list(VARIANT_EXT)
+        names, cand = set(), {}             # (cartella, nome) di tutti; candidati: [(id, nome)]
+        for pid, fid, ext, fn in db.execute(f"""SELECT id, folder_id, ext, filename FROM photos
+                                               WHERE ext IN ({','.join('?' * len(exts))})""", exts):
+            st = fn[:len(fn) - len(ext) - 1].lower()
+            names.add((fid, st))
+            if st.endswith(fine):
+                cand.setdefault(fid, []).append((pid, st))
+        for fid, lst in cand.items():
+            g = varianti.raggruppa({st for _, st in lst}, suff, lambda b, fid=fid: (fid, b) in names)
+            for pid, st in lst:
+                if st in g:
+                    out.setdefault(suff[g[st][2]], set()).add(pid)
+    _VAR_INDEX.update(key=key, out=out)
+    return out
+
+
 def pair_hidden(pm):
     """Id dei file nascosti dietro alla foto mostrata (RAW gemelli e varianti)."""
     out = []
@@ -724,9 +768,9 @@ def pair_hidden(pm):
     return out
 
 
-def pair_query(where, args):
+def pair_query(where, args, variants=True):
     """Condizione che nasconde i RAW e le varianti la cui foto principale è nella stessa vista."""
-    pm = pair_map(where, args)
+    pm = pair_map(where, args, variants)
     if not pm:
         return where, args, pm
     hidden = ",".join(str(int(i)) for i in pair_hidden(pm))
@@ -819,7 +863,8 @@ def list_photos(q):
         where, args = f"({where}) AND {sw}", args + sa
     pairs = q.get("pairs") == "1"
     if pairs:
-        where, args, pmap = pair_query(where, args)
+        # col filtro «Varianti» si vedono le varianti stesse: restano solo le coppie JPG + RAW
+        where, args, pmap = pair_query(where, args, not q.get("var"))
     db = cat.db
     offset = int(q.get("offset", 0))
     limit = min(int(q.get("limit", 300)), 1_000_000 if q.get("ids_only") else 5000)

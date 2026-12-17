@@ -246,6 +246,10 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   il nuovo nome più il loro suffisso. Con 260 000 file finti (13% varianti) `pair_map` passa da
   ~0,8 a ~1,2 s la prima volta (poi in memoria): il filtro `endswith(tuple)` lascia passare solo i
   nomi che finiscono con un suffisso.
+  **Filtro «Varianti»** (`var` = `*` o un suffisso): `variant_index()` trova le varianti di tutto il
+  catalogo con la stessa regola (in memoria finché il catalogo non cambia, ~0,5 s su 260 000 file) e
+  `build_query` mette `p.id IN (…)`; il conteggio in `facets`. Con il filtro attivo `pair_query`
+  non raggruppa le varianti (si vedono loro), solo le coppie JPG + RAW.
 - **Pile** (solo raccolte, non set): `stacks` (raccolta, copertina) e `stack_photos`. Nella raccolta
   `stack_hide` nasconde i componenti, `stack_badges` dà `it.s = {id, n}`; `scope=stack:N` mostra la
   pila. Una pila vale finché la copertina è nella raccolta. Etichette ecc. solo sulla copertina;

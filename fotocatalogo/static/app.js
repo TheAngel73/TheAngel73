@@ -3267,13 +3267,13 @@ async function importDrop(dt, fid) {
 }
 
 // ================================================================ filtri
-// Un solo pannello sotto «Filtri»: etichetta, bandierina, formato, anno, luogo e dati di scatto
+// Un solo pannello sotto «Filtri»: etichetta, bandierina, formato, anno, varianti, luogo e dati di scatto
 // (fotocamera, obiettivo, focale, apertura, tempo, ISO), con i conteggi della vista (/api/facets).
 let searchT;
-const F0 = {label: "", flag: "", dev: "", ext: "", year: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
+const F0 = {label: "", flag: "", dev: "", ext: "", year: "", var: "", cam: "", lens: "", focal: "", fnum: "", expo: "", iso: ""};
 S.f = {...F0};
 S.ftext = {};                 // testo leggibile di ogni filtro attivo (etichette sotto il titolo)
-const FNAMES = {label: "Etichetta", flag: "Bandierina", dev: "Sviluppo", ext: "Formato", year: "Anno", cam: "Fotocamera", lens: "Obiettivo",
+const FNAMES = {label: "Etichetta", flag: "Bandierina", dev: "Sviluppo", ext: "Formato", year: "Anno", var: "Varianti", cam: "Fotocamera", lens: "Obiettivo",
   focal: "Focale", fnum: "Apertura", expo: "Tempo", iso: "ISO"};
 const FLAGS = [["", "Tutte"], ["1", "Scelte"], ["-1", "Scartate"], ["0", "Senza"]];
 const DEVS = [["", "Tutti"], ["1", "Modificati"], ["0", "Non modificati"]];
@@ -3354,6 +3354,7 @@ async function renderFilters() {
       <div class="fp-dds">
         ${dd("ext", "Formato", F.ext)}
         ${dd("year", "Anno", F.year)}
+        ${dd("var", "Varianti", F.var || [])}
         <div class="fp-dd${S.geo ? " set" : ""}"><button class="fp-ddb" data-fgeo><span class="t">Luogo</span><span class="v">${S.geo ? "Area sulla mappa" : "Scegli sulla mappa…"}</span></button></div>
       </div>
       <div class="fp-sec">Dati di scatto</div>
