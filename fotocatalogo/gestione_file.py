@@ -24,6 +24,7 @@ import stat
 
 from catalog import nfc, resolve_path
 import thumbs
+import varianti
 
 LAST = {}          # ultimo risultato della ricerca duplicati (per il catalogo aperto)
 CHUNK = 1024 * 1024
@@ -416,15 +417,37 @@ def rename_plan(cat, ids, opts):
         rows.sort(key=lambda r: (r["filename"].lower(), r["id"]))
     else:
         rows.sort(key=lambda r: (r["capture_time"] or "", r["filename"].lower(), r["id"]))
+    # varianti (varianti.py): «IMG_1234bn» ha la stessa base di «IMG_1234» e tiene il suffisso
+    by_folder = {}
+    for r in rows:
+        by_folder.setdefault(r["folder_id"], set()).add(os.path.splitext(r["filename"])[0].lower())
+    groups = {fid: varianti.raggruppa(st) for fid, st in by_folder.items()}
+
+    def split(r):
+        stem = os.path.splitext(r["filename"])[0]
+        g = groups[r["folder_id"]].get(stem.lower())
+        return (stem[:-g[1]], stem[-g[1]:]) if g else (stem, "")
+
+    def core(r):
+        return split(r)[0].lower()
+
+    def tail(r):
+        return split(r)[1]
+
     plan, skipped = [], []
     numbers = {}
     n = start
     single = opts.get("name") is not None          # rinomina libera di un solo file
     if single:
         name = nfc((opts.get("name") or "").strip())
-        # un file solo, oppure una coppia JPG + RAW con lo stesso nome (rinominati insieme)
-        if not rows or len({(r["folder_id"], os.path.splitext(r["filename"])[0].lower()) for r in rows}) != 1:
+        # un file solo, oppure una coppia JPG + RAW con lo stesso nome e le sue varianti
+        # («…bn», «… seppia»: rinominati insieme, ognuno tiene il suo suffisso)
+        if not rows or len({(r["folder_id"], core(r)) for r in rows}) != 1:
             raise ValueError("La rinomina libera vale per un file alla volta")
+        first = next((r for r in rows if r["id"] == ids[0]), rows[0])
+        t = tail(first)
+        if t and name.lower().endswith(t.lower()) and len(name) > len(t):
+            name = name[:-len(t)]           # il suffisso del file mostrato si rimette da solo
         batch_names = {r["filename"].lower() for r in rows}
         if not name or any(c in name for c in "/:\\") or name.startswith("."):
             raise ValueError("Il nome non può essere vuoto, contenere / : \\ né iniziare con un punto")
@@ -435,17 +458,17 @@ def rename_plan(cat, ids, opts):
         base, ext = os.path.splitext(r["filename"])
         folder_dir = resolve_path(os.path.join(r["root"], r["rel_path"]))
         if single:
-            plan.append({"id": r["id"], "old": r["filename"], "new": nfc(name + ext), "dir": folder_dir,
+            plan.append({"id": r["id"], "old": r["filename"], "new": nfc(name + tail(r) + ext), "dir": folder_dir,
                          "keep_side": _has_sibling(folder_dir, r["filename"], batch_names)})
             continue
-        key = (r["folder_id"], base.lower())
+        key = (r["folder_id"], core(r) if keep_pairs else base.lower())
         if keep_pairs and key in numbers:
             num = numbers[key]
         else:
             num, n = n, n + 1
             numbers[key] = num
         new_ext = ext.lower() if lower_ext else ext
-        new = nfc(f"{prefix}{sep if prefix else ''}{num:0{digits}d}{new_ext}")
+        new = nfc(f"{prefix}{sep if prefix else ''}{num:0{digits}d}{tail(r) if keep_pairs else ''}{new_ext}")
         plan.append({"id": r["id"], "old": r["filename"], "new": new, "dir": folder_dir})
     # nomi di destinazione già occupati da file che NON fanno parte della rinomina
     sources = {(p["dir"], p["old"].lower()) for p in plan}

@@ -39,6 +39,7 @@ import exif  # noqa: E402
 import salva  # noqa: E402
 import sviluppo  # noqa: E402
 import luoghi  # noqa: E402
+import varianti  # noqa: E402
 import thumbs  # noqa: E402
 
 PORT = int(os.environ.get("FOTOCAT_PORT", "8765"))
@@ -621,9 +622,13 @@ def build_query(q):
 # JPG e RAW con lo stesso nome nella stessa cartella (es. ChiaraC 3777.dng + .jpg ritoccato):
 # con «pairs» la vista mostra solo il JPG, che porta con sé il RAW («p»). Il RAW resta
 # visibile da solo se il JPG non è nella vista (altra raccolta, filtri).
+# Varianti (varianti.py): «IMG_1234bn.jpg», «IMG_1234 seppia.jpg»… stanno dietro alla stessa
+# foto («w» = [{id, x, n, k}], k = suffisso, '' per i file dell'originale non mostrati).
+# Davanti: il JPG dell'originale, se no il JPG della prima variante (ordine della lista), se no il RAW.
 PAIR_JPG = ("jpg", "jpeg")
 PAIR_RAW = ("dng", "nef", "nrw", "cr2", "cr3", "crw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef",
             "srw", "x3f", "3fr", "iiq", "erf", "mos", "mrw", "raw", "rwl", "kdc", "dcr", "mef")
+VARIANT_EXT = PAIR_JPG + PAIR_RAW + ("tif", "tiff", "png", "heic", "heif", "psd", "webp")
 _STEM = "lower(substr({a}.filename, 1, length({a}.filename) - length({a}.ext) - 1))"
 
 
@@ -631,37 +636,100 @@ _PAIR_CACHE = {}
 
 
 def pair_map(where, args):
-    """JPG e RAW gemelli nella vista: {id del JPG: {id, x} del RAW}. Un solo passaggio sulle
-    foto della vista (solo JPG e RAW), poi l'abbinamento in Python per cartella e nome.
-    Prima era una sottoquery correlata in SQL: con un set di 17 000 foto impiegava 100 s.
-    Risultato tenuto in memoria finché il catalogo non cambia (pagine successive, conteggi)."""
+    """Gruppi della vista: {id della foto mostrata: {"p": {id, x} del RAW gemello, "w": varianti}}.
+    Un solo passaggio sulle foto della vista (solo i formati che possono far parte di un gruppo),
+    poi l'abbinamento in Python per cartella e nome. Prima era una sottoquery correlata in SQL:
+    con un set di 17 000 foto impiegava 100 s. Risultato tenuto in memoria finché il catalogo
+    (o la lista dei suffissi) non cambia: pagine successive, conteggi."""
     db = cat.db
-    key = (id(cat), where, tuple(args), db.execute("PRAGMA data_version").fetchone()[0], db.total_changes)
+    suff = tuple(varianti.suffissi())
+    key = (id(cat), where, tuple(args), suff, db.execute("PRAGMA data_version").fetchone()[0], db.total_changes)
     hit = _PAIR_CACHE.get(key)
     if hit is not None:
         return hit
-    exts = list(PAIR_JPG) + list(PAIR_RAW)
-    jpg, raw = {}, {}
-    for r in db.execute(f"""SELECT p.id, p.folder_id, p.ext, {_STEM.format(a='p')} AS stem FROM photos p
-                            WHERE ({where}) AND p.ext IN ({','.join('?' * len(exts))})""", args + exts):
-        k = (r["folder_id"], r["stem"])
-        if r["ext"] in PAIR_JPG:
-            jpg.setdefault(k, r["id"])
+    exts = list(VARIANT_EXT if suff else PAIR_JPG + PAIR_RAW)
+    files = {}                                  # (cartella, nome in minuscolo) -> [(id, ext, filename)]
+    for pid, fid, ext, fn in db.execute(f"""SELECT p.id, p.folder_id, p.ext, p.filename FROM photos p
+                                           WHERE ({where}) AND p.ext IN ({','.join('?' * len(exts))})
+                                           ORDER BY p.id""", args + exts):
+        k = (fid, fn[:len(fn) - len(ext) - 1].lower())
+        lst = files.get(k)
+        if lst is None:
+            files[k] = [(pid, ext, fn)]
         else:
-            raw.setdefault(k, (r["id"], r["ext"]))
-    out = {jpg[k]: {"id": rid, "x": x} for k, (rid, x) in raw.items() if k in jpg}
+            lst.append((pid, ext, fn))
+
+    def jpg_raw(lst):
+        j = w = None
+        for f in lst:
+            if j is None and f[1] in PAIR_JPG:
+                j = f
+            elif w is None and f[1] in PAIR_RAW:
+                w = f
+        return j, w
+
+    groups = {}                                 # (cartella, base) -> [(posizione, suffisso, nome)]
+    if suff:
+        fine = tuple(suff)
+        stems = {}                              # solo i nomi che finiscono con un suffisso
+        for fid, st in files:
+            if st.endswith(fine):
+                stems.setdefault(fid, []).append(st)
+        for fid, lst in stems.items():
+            for st, (base, coda, i) in varianti.raggruppa(lst, suff, lambda b, fid=fid: (fid, b) in files).items():
+                groups.setdefault((fid, base), []).append((i, st[-coda:].strip(varianti.SEPARATORI), st))
+    out = {}
+    in_groups = {(fid, st) for (fid, _), vs in groups.items() for _, _, st in vs}
+    # coppie semplici JPG + RAW (nomi che non fanno parte di un gruppo di varianti)
+    for k, lst in files.items():
+        if len(lst) < 2 or k in groups or k in in_groups:
+            continue
+        j, w = jpg_raw(lst)
+        if j and w:
+            out[j[0]] = {"p": {"id": w[0], "x": w[1]}}
+    for (fid, base), vs in groups.items():
+        vs.sort()
+        orig = files.get((fid, base), [])
+        oj, ow = jpg_raw(orig)
+        members = []                            # (file, suffisso, nome)
+        members += [(f, "", base) for f in [oj, ow] + [f for f in orig if f is not oj and f is not ow] if f]
+        for _, k, st in vs:
+            members += [(f, k, st) for f in files[(fid, st)]]
+        if len(members) < 2:
+            continue
+        head = (next((m for m in members if m[1] == "" and m[0][1] in PAIR_JPG), None)
+                or next((m for m in members if m[0][1] in PAIR_JPG), None) or members[0])
+        twin = next((m for m in members if m is not head and m[2] == head[2]
+                     and head[0][1] in PAIR_JPG and m[0][1] in PAIR_RAW), None)
+        g = {}
+        if twin:
+            g["p"] = {"id": twin[0][0], "x": twin[0][1]}
+        g["w"] = [{"id": f[0], "x": f[1], "n": f[2], "k": k} for f, k, _ in members if f is not head[0] and not (twin and f is twin[0])]
+        if not g["w"]:
+            del g["w"]
+        out[head[0][0]] = g
     if len(_PAIR_CACHE) > 8:
         _PAIR_CACHE.clear()
     _PAIR_CACHE[key] = out
     return out
 
 
+def pair_hidden(pm):
+    """Id dei file nascosti dietro alla foto mostrata (RAW gemelli e varianti)."""
+    out = []
+    for g in pm.values():
+        if "p" in g:
+            out.append(g["p"]["id"])
+        out += [v["id"] for v in g.get("w", ())]
+    return out
+
+
 def pair_query(where, args):
-    """Condizione che nasconde i RAW il cui JPG gemello è nella stessa vista."""
+    """Condizione che nasconde i RAW e le varianti la cui foto principale è nella stessa vista."""
     pm = pair_map(where, args)
     if not pm:
         return where, args, pm
-    hidden = ",".join(str(int(v["id"])) for v in pm.values())
+    hidden = ",".join(str(int(i)) for i in pair_hidden(pm))
     return f"({where}) AND p.id NOT IN ({hidden})", args, pm
 
 
@@ -772,12 +840,12 @@ def list_photos(q):
     thumbs.PREFETCH.add(cat, THUMB_DIR, [r["id"] for r in rows if not r["missing"]])
     # th: miniatura già pronta (1), impossibile (-1) o da creare (0): la griglia mostra
     # subito quelle pronte e chiede le altre con /api/thumbs/want
-    # files: quanti file ci sono davvero, contando anche i RAW nascosti dietro il JPG gemello
-    return {"total": total, "files": total + len(partners), "offset": offset, "items": [
+    # files: quanti file ci sono davvero, contando anche RAW e varianti nascosti dietro la foto mostrata
+    return {"total": total, "files": total + len(pair_hidden(partners)), "offset": offset, "items": [
         {"id": r["id"], "n": r["filename"], "x": r["ext"], "t": r["capture_time"],
          "r": r["rating"], "l": r["label"], "f": r["flag"], "m": r["missing"], "v": version(r), **({"d": 1} if r["dev"] else {}),
          "o": r["rotation"] or 0, "th": thumbs.PREFETCH.state(THUMB_DIR, r["id"]), "rt": r["root_id"],
-         **({"p": partners[r["id"]]} if r["id"] in partners else {}),
+         **(partners.get(r["id"], {})),
          **({"s": badges[r["id"]]} if r["id"] in badges else {})} for r in rows]}
 
 
@@ -1555,6 +1623,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(p, ctype, False)
             if u.path == "/api/dng":
                 return self.send_json({"available": bool(conversione.find_converter())})
+            if u.path == "/api/variants":
+                return self.send_json({"suffixes": varianti.suffissi(), "default": varianti.PREDEFINITI})
             if cat is None:
                 return self.send_json({"error": "Nessun catalogo aperto", "nocatalog": True}, 409)
             if parts[0] == "full" and len(parts) == 2:
@@ -1676,6 +1746,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(res if res is not None else {"ok": True})
             if parts[:2] == ["api", "pick"]:
                 return self.send_json({"path": pick_path(body.get("kind", "folder"))})
+            if parts[:2] == ["api", "variants"]:            # suffissi delle varianti (impostazioni)
+                return self.send_json({"suffixes": varianti.salva(body.get("suffixes") or [])})
             if parts[:2] == ["api", "clientlog"]:          # errori dell'interfaccia -> registro
                 print(f"[interfaccia] {str(body.get('msg'))[:2000]} | {str(body.get('ua'))[:300]}", flush=True)
                 return self.send_json({"ok": True})

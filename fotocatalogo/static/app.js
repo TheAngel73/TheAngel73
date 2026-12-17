@@ -101,6 +101,18 @@ const S = {
 // il server nasconde il RAW e lo allega al JPG (it.p = {id, x}). Le operazioni sulla
 // selezione valgono per entrambi (selIds), aprire ed esportare solo per quello mostrato.
 const PAIR = new Map();       // id del JPG -> {id, x} del RAW gemello
+// Varianti (suffissi come «bn», «seppia», «ai», scelti in Libreria › Suffissi delle varianti):
+// il server le nasconde dietro alla foto principale (it.w = [{id, x, n, k}], k = suffisso).
+// Valgono come i RAW gemelli: selezione sì (selIds), aprire ed esportare no.
+const VARS = new Map();       // id della foto mostrata -> varianti
+// tutte le versioni di una foto della griglia: lei, il RAW gemello e le varianti ({id, n, lab})
+function altsOf(it) {
+  if (!it) return [];
+  const out = [{id: it.id, n: it.n, lab: (it.x || "").toUpperCase()}];
+  if (it.p) out.push({id: it.p.id, n: splitName(it.n)[0] + "." + it.p.x, lab: it.p.x.toUpperCase()});
+  for (const v of it.w || []) out.push({id: v.id, n: v.n, lab: (v.k || v.x).toUpperCase(), k: v.k});
+  return out;
+}
 // Pile (solo nelle raccolte): la copertina porta {id della pila, n foto}. Le informazioni
 // complete (componenti) si chiedono a /api/stacks/ID e restano in STACKINFO.
 const STACK = new Map(), STACKINFO = new Map();
@@ -115,7 +127,7 @@ async function withStacks(ids) {
   for (const id of ids) { const st = STACK.get(id); if (st) (await stackInfo(st.id)).photos.forEach(p => out.add(p.id)); }
   return [...out];
 }
-const withPairs = ids => { const out = new Set(ids); for (const id of ids) { const p = PAIR.get(id); if (p) out.add(p.id); } return [...out]; };
+const withPairs = ids => { const out = new Set(ids); for (const id of ids) { const p = PAIR.get(id); if (p) out.add(p.id); for (const v of VARS.get(id) || []) out.add(v.id); } return [...out]; };
 
 function params(extra = {}) {
   const [sort, dir] = $("#sort").value.split(":");
@@ -139,6 +151,7 @@ async function loadPage(p) {
     if (v !== S.version) return;
     S.total = data.total;
     for (const it of data.items) { VERS.set(it.id, it.v); if (it.p) PAIR.set(it.id, it.p); else PAIR.delete(it.id);
+      if (it.w) VARS.set(it.id, it.w); else VARS.delete(it.id);
       if (it.s) STACK.set(it.id, it.s); else STACK.delete(it.id); }
     S.pages.set(p, data.items);
     // le coppie JPG + RAW contano come una foto: se i file sono di più lo dice, così il numero
@@ -324,14 +337,14 @@ function makeCell(it, i) {
   if (off) el.classList.add("offline");
   if (it.m) el.classList.add("missing");
   // triangolino: blu per le pile, viola per JPG + RAW con lo stesso nome, altrimenti il formato
-  const ft = it.s ? ["stack", `Pila di ${it.s.n} foto`] : it.p ? ["pair", `${(it.x || "").toUpperCase()} + ${it.p.x.toUpperCase()} con lo stesso nome`] : fileType(it.x);
+  const ft = it.s ? ["stack", `Pila di ${it.s.n} foto`] : it.p || it.w ? ["pair", `${altsOf(it).map(a => a.lab).join(" + ")} con lo stesso nome`] : fileType(it.x);
   const pending = it.th === 0 && !it.m;          // miniatura in preparazione (vedi wantThumbs)
   el.innerHTML = `<div class="im">${pending ? `<span class="ph wait">${esc(it.x || "")}</span>` : `<img loading="lazy" decoding="async" alt="" src="${thumbURL(it.id)}">`}</div>
     ${ft && ft[0] !== "video" ? `<span class="ftype ft-${ft[0]}" title="${ft[1]}"></span>` : ""}
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
     ${it.d ? `<span class="devmark${it.f ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : it.f === -1 ? `<span class="flag rej" title="Scartata">${ICON.x}</span>` : ""}
-    <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${it.p ? `<span class="ext alt" title="Anche in ${esc(it.p.x.toUpperCase())} con lo stesso nome">${esc(it.p.x.toUpperCase())}</span>` : ""}</div>`;
+    <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${altsOf(it).slice(1).map(a => `<span class="ext alt${a.k ? " var" : ""}" title="${a.k ? `Variante «${esc(a.k)}»: ${esc(a.n)}` : `Anche in ${esc(a.lab)} con lo stesso nome`}">${esc(a.lab)}</span>`).join("")}</div>`;
   const img = el.querySelector("img");
   if (!img) return el;
   img.draggable = false;
@@ -846,7 +859,7 @@ async function showInfo(refresh = false) {
     <div class="when">${d.capture_time ? fmtLong(d.capture_time) : "Data di scatto sconosciuta"}</div>
     <button class="path" data-act="copy-path" title="${esc(d.path)}
 Clic per copiare il percorso completo">${ICON.folder}<span>${esc(shortPath(d.path))}</span>${ICON.copy}</button>
-    ${pairRow(id)}
+    ${pairRow({id, n: d.filename, x: d.ext, p: PAIR.get(id), w: VARS.get(id)})}
     ${STACK.get(id) ? `<div class="stackbar" data-stack="${STACK.get(id).id}"></div>` : ""}
     ${rateBars(d.rating, d.label, d.flag)}
     ${actionRows(true)}
@@ -1290,11 +1303,13 @@ async function fillStackRow(box) {
     <div class="sb-thumbs">${d.photos.map(p => `<button data-ps="${p.id}" class="${p.id === d.cover ? "cover" : ""}" title="${esc(p.n)}${p.id === d.cover ? " (copertina)" : ""} — clic: apri"><img src="${thumbURL(p.id)}" alt="" onerror="this.remove()"></button>`).join("")}</div>`;
 }
 // gemello RAW di un JPG: si apre a parte (le altre operazioni valgono per tutti e due)
-function pairRow(id) {
-  const p = PAIR.get(id); if (!p) return "";
-  const x = esc(p.x.toUpperCase());
-  return `<div class="pairbar"><span class="ext alt">${x}</span><span>Anche in ${x}</span>
-    <button data-open-pair="default" title="Apri il ${x}">Apri ${x}</button><button class="ico" data-open-pair="finder" title="Mostra il ${x} nel Finder">${ICON.finder}</button></div>`;
+// e così le varianti («bn», «seppia»…), una riga ciascuna
+function pairRow(it) {
+  return altsOf(it).slice(1).map(a => {
+    const x = esc(a.lab), what = a.k ? `la variante ${x}` : `il ${x}`;
+    return `<div class="pairbar"><span class="ext alt">${x}</span><span title="${esc(a.n)}">${a.k ? `Variante: ${esc(a.n)}` : `Anche in ${x}`}</span>
+    <button data-open-pair="default" data-pid="${a.id}" title="Apri ${what}">Apri</button><button class="ico" data-open-pair="finder" data-pid="${a.id}" title="Mostra ${what} nel Finder">${ICON.finder}</button></div>`;
+  }).join("");
 }
 // pulsanti del pannello: Apri (con l'app predefinita del Mac) è l'azione principale, rotazioni come icone
 function actionRows(one) {
@@ -1400,7 +1415,7 @@ function rateBars(r, l, f) {
 function selDngCount() {
   let n = 0;
   for (const pg of S.pages.values()) for (const it of pg)
-    if (S.sel.has(it.id)) n += ((it.x || "").toLowerCase() === "dng") + ((it.p?.x || "").toLowerCase() === "dng");
+    if (S.sel.has(it.id)) n += altsOf(it).filter(a => /\.dng$/i.test(a.n)).length;
   return n;
 }
 function showMulti(box) {
@@ -1427,7 +1442,7 @@ $("#info").addEventListener("click", async e => {
   if (!t) return;
   e.preventDefault();
   const ids = selIds();
-  if (t.dataset.openPair) { const p = PAIR.get([...S.sel][0]); return p && safe(() => api("/api/open", {ids: [p.id], how: t.dataset.openPair})); }
+  if (t.dataset.openPair) return safe(() => api("/api/open", {ids: [+t.dataset.pid], how: t.dataset.openPair}));
   if (t.dataset.uncoll) { e.stopPropagation(); return safe(async () => { await api(`/api/collections/${t.dataset.uncoll}/remove`, {ids}); await loadTree(); if (S.scope === "collection:" + t.dataset.uncoll) reload(true); showInfo(true); }); }
   if (t.dataset.unkw) { e.stopPropagation(); return safe(async () => { await api("/api/keywords", {ids, remove: [+t.dataset.unkw]}); await loadTree(); showInfo(true); }); }
   if (t.dataset.goto) return setScope(t.dataset.goto);
@@ -1465,18 +1480,24 @@ let loupeIdx = -1;
 
 // alt = {id, n}: mostra un'altra foto al posto di quella della griglia: il RAW gemello
 // (pulsante JPG/DNG o tasto V) o un componente della pila (miniature nella barra)
-const pairAlt = it => it.p ? {id: it.p.id, n: splitName(it.n)[0] + "." + it.p.x} : null;
+// versione successiva (pulsante o tasto V): JPG → RAW → varianti → di nuovo il JPG
+function nextAlt(it) {
+  const a = altsOf(it); if (a.length < 2) return null;
+  const k = (L.alt + 1) % a.length;
+  return k ? a[k] : null;
+}
 function openLoupe(i, alt = null) {
   const it = itemAt(i); if (!it) return;
   if (loupeIdx !== i || $("#loupe").hidden) { loupeIdx = i; S.cursor = i; S.sel.clear(); S.sel.add(it.id); selChanged(); }
   loupeIdx = i;
   const showId = alt ? alt.id : it.id;
   const showName = alt ? alt.n : it.n;
-  const raw = !!(alt && it.p && alt.id === it.p.id);
+  const alts = altsOf(it);
+  const ai = Math.max(0, alts.findIndex(a => a.id === showId));
   const pb = $("#loupe-pair");
-  pb.hidden = !it.p;
-  if (it.p) pb.innerHTML = `<span class="${raw ? "" : "on"}">${esc(it.x.toUpperCase())}</span><span class="${raw ? "on" : ""}">${esc(it.p.x.toUpperCase())}</span>`;
-  L.raw = raw;
+  pb.hidden = alts.length < 2;
+  if (alts.length > 1) pb.innerHTML = alts.map((a, k) => `<span data-k="${k}" class="${k === ai ? "on" : ""}" title="${esc(a.n)}">${esc(a.lab)}</span>`).join("");
+  L.alt = ai;
   loupeStackRow(it, showId);
   // si sviluppa la foto mostrata: anche il DNG gemello di un JPG o un componente della pila
   const showX = alt ? (/\.([^.]+)$/.exec(alt.n) || [])[1] || "" : it.x || "";
@@ -1719,7 +1740,11 @@ $("#loupe-zoombox").addEventListener("click", async e => {
   await loupeLoadFull();
   loupeZoomAt(W / 2, H / 2, L.natW ? L.natW / L.fitW : 2, true);
 });
-$("#loupe-pair").onclick = e => { e.currentTarget.blur(); const it = itemAt(loupeIdx); openLoupe(loupeIdx, L.raw ? null : pairAlt(it)); };
+$("#loupe-pair").onclick = e => {
+  e.currentTarget.blur(); const it = itemAt(loupeIdx);
+  const k = e.target.closest("[data-k]")?.dataset.k;
+  openLoupe(loupeIdx, k !== undefined ? (+k ? altsOf(it)[+k] : null) : nextAlt(it));
+};
 // miniature della pila nella barra della vista ingrandita
 async function loupeStackRow(it, showId) {
   const row = $("#loupe-stack");
@@ -1810,7 +1835,7 @@ document.addEventListener("keydown", async e => {
     const kz = e.key.toLowerCase();
     if (kz === "z") { e.preventDefault(); return loupeToggle(stage.clientWidth / 2, stage.clientHeight / 2); }
     if (kz === "d") { e.preventDefault(); return devMode(!DEV.mode); }
-    if (kz === "v" && itemAt(loupeIdx)?.p) { e.preventDefault(); return openLoupe(loupeIdx, L.raw ? null : pairAlt(itemAt(loupeIdx))); }
+    if (kz === "v" && altsOf(itemAt(loupeIdx)).length > 1) { e.preventDefault(); return openLoupe(loupeIdx, nextAlt(itemAt(loupeIdx))); }
     if (e.key === "+" || e.key === "=") { e.preventDefault(); return loupeKeyZoom(1.5); }
     if (e.key === "-") { e.preventDefault(); return loupeKeyZoom(1 / 1.5); }
   }
@@ -1872,6 +1897,24 @@ async function pickInto(input, kind) {
   const r = await safe(() => api("/api/pick", {kind}));
   if (r && r.path) input.value = r.path;
   else if (r) toast("Scrivi il percorso a mano (la finestra di scelta funziona solo su Mac)");
+}
+
+// suffissi delle varianti: valgono per tutti i cataloghi (impostazioni dell'app)
+async function variantsDialog() {
+  const d = await safe(() => api("/api/variants")); if (!d) return;
+  const f = await dialog("Suffissi delle varianti", `
+    <p>Una foto con lo stesso nome più uno di questi suffissi è una <b>variante</b>: nella griglia sta
+    dietro all'originale, come il RAW dietro al JPG. Esempio con «bn»: <code>IMG_1234bn.jpg</code>,
+    <code>IMG_1234 bn.jpg</code> o <code>IMG_1234-bn.jpg</code> accanto a <code>IMG_1234.jpg</code>.</p>
+    <label>Suffissi, separati da virgole</label>
+    <input type="text" name="suffixes" value="${esc(d.suffixes.join(", "))}" spellcheck="false" autocomplete="off" placeholder="${esc(d.default.join(", "))}">
+    <p class="small">Davanti si vede il JPG dell'originale; se manca, la prima variante della lista.
+    Lascia vuoto per non raggruppare le varianti. I file non vengono toccati.</p>`, "Salva");
+  if (!f) return;
+  const r = await safe(() => api("/api/variants", {suffixes: f.suffixes.value.split(",")}));
+  if (!r) return;
+  toast(r.suffixes.length ? `Suffissi delle varianti: ${r.suffixes.join(", ")}` : "Varianti non raggruppate");
+  if (S.pairs) reload(true);
 }
 
 async function addFolderDialog() {
@@ -1982,6 +2025,7 @@ $("#menu-library").addEventListener("click", e => {
   if (a === "export-lr") exportLrDialog();
   if (a === "pairs") { e.stopPropagation(); S.pairs = !S.pairs; store.set("pairs", S.pairs); e.target.closest("[data-act]").classList.toggle("on", S.pairs); reload(true); return; }
   if (a === "relocate") relocateDialog();
+  if (a === "variants") variantsDialog();
   if (a === "help") helpDialog();
   if (a === "pregen") COMMANDS.pregen();
   if (a === "dups") COMMANDS.findDups();
@@ -2072,7 +2116,7 @@ async function refreshPhotos(body, quiet) {
   if (S.detail && r.versions[S.detail.id]) showInfo(true); else infoPrevRefresh(r.versions);
   if (!$("#loupe").hidden && r.versions[L.id] && !DEV.mode) {
     const it = itemAt(loupeIdx);
-    if (it && L.id === it.id) openLoupe(loupeIdx); else if (it && L.raw) openLoupe(loupeIdx, pairAlt(it));
+    if (it && L.id === it.id) openLoupe(loupeIdx); else if (it && L.alt) openLoupe(loupeIdx, altsOf(it)[L.alt]);
   }
   const n = r.changed.length;
   toast(n === 1 ? "Anteprima aggiornata: il file è cambiato" : `Anteprime aggiornate: ${n.toLocaleString("it-IT")} file cambiati`);
@@ -2941,7 +2985,7 @@ function startInlineRename(id) {
 async function renameOne(id, name) {
   try {
     const pair = PAIR.get(id);
-    const r = await api("/api/rename/one", {id, name, with: pair ? [pair.id] : []});
+    const r = await api("/api/rename/one", {id, name, with: [...(pair ? [pair.id] : []), ...(VARS.get(id) || []).map(v => v.id)]});
     patchItems([id], {n: r.filename, x: r.ext});
     if (S.detail && S.detail.id === id) showInfo(true);
     loadTree();                                     // conteggio «Da rinominare»

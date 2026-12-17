@@ -54,6 +54,7 @@ italiano**, con parole semplici e senza gergo.
 | `catalogs.py` | più cataloghi in `~/Documents/Provinia`, cataloghi **cifrati** (`hdiutil`), impostazioni |
 | `annulla.py` | registro di Annulla / Ripeti |
 | `lightroom.py` | importazione da `.lrcat` (da una copia temporanea) ed esportazione verso un catalogo |
+| `varianti.py` | suffissi delle varianti (impostazioni) e regola per riconoscerle (`raggruppa`) |
 | `gestione_file.py` | duplicati, elimina, sposta, rinomina, cartelle, recupero delle rinomine interrotte |
 | `thumbs.py` | miniature (QuickLook/sips), coda con priorità (`Prefetcher`), piena risoluzione, `find_imghelper()` |
 | `sviluppo.py` | regolazioni del pannello Base nei DNG: legge e scrive gli attributi `crs:` di Camera Raw nell'XMP (tag 700), sul posto nello spazio libero o in coda al file aggiornando il puntatore; poi rilegge e verifica |
@@ -232,11 +233,24 @@ chiusura della pagina (`pagehide`, fetch keepalive) e dall'app prima di uscire
   Interfaccia: `PAIR`; `selIds()` comprende i gemelli (etichette, raccolte, parole chiave, rotazione,
   sposta, elimina, trascina), `shownIds()` no (Photoshop, Finder, esportazione). `rename/one` con
   `with` rinomina la coppia.
+- **Varianti** (`varianti.py`): stesso nome + un suffisso della lista (impostazioni, `variants`,
+  predefiniti bn, seppia, ai; `GET/POST /api/variants`), attaccato o dopo ` -_.`. Regola di
+  `raggruppa`: è variante se l'originale c'è **o** se almeno due nomi hanno la stessa base (così
+  «Shanghai.jpg» non diventa variante di «Shangh»). Sempre in `pair_map`, nello stesso passaggio:
+  il gruppo è originale (JPG, RAW, altri) + varianti nell'ordine della lista; davanti il JPG
+  dell'originale, se no il JPG della prima variante, se no il primo file; `p` resta il RAW con lo
+  stesso nome di quella davanti, gli altri vanno in `it.w = [{id, x, n, k}]` (`k` = suffisso, `''`
+  per i file dell'originale). Interfaccia: `VARS`, `altsOf(it)` (tutte le versioni, per caption,
+  pannello e vista ingrandita: `L.alt`, tasto V a giro). `rename_plan` usa la stessa regola: la
+  variante prende lo stesso numero e tiene la sua coda («0001bn.jpg»); la rinomina libera dà a tutte
+  il nuovo nome più il loro suffisso. Con 260 000 file finti (13% varianti) `pair_map` passa da
+  ~0,8 a ~1,2 s la prima volta (poi in memoria): il filtro `endswith(tuple)` lascia passare solo i
+  nomi che finiscono con un suffisso.
 - **Pile** (solo raccolte, non set): `stacks` (raccolta, copertina) e `stack_photos`. Nella raccolta
   `stack_hide` nasconde i componenti, `stack_badges` dà `it.s = {id, n}`; `scope=stack:N` mostra la
   pila. Una pila vale finché la copertina è nella raccolta. Etichette ecc. solo sulla copertina;
   togliere dalla raccolta toglie la pila intera (`withStacks`).
-- Triangolino in alto a sinistra: formato (`fileType`; grigio = da convertire in JPEG), viola per le coppie, blu per le pile.
+- Triangolino in alto a sinistra: formato (`fileType`; grigio = da convertire in JPEG), viola per le coppie e le varianti, blu per le pile.
 - **Selezione che segue la vista** (`keepSelection`): cambiando cartella o raccolta si riselezionano
   le foto presenti anche lì (`ids_only`).
 - Indicatore «Caricamento delle foto…» se la prima pagina tarda più di 350 ms.
