@@ -105,6 +105,15 @@ const PAIR = new Map();       // id del JPG -> {id, x} del RAW gemello
 // il server le nasconde dietro alla foto principale (it.w = [{id, x, n, k}], k = suffisso).
 // Valgono come i RAW gemelli: selezione sì (selIds), aprire ed esportare no.
 const VARS = new Map();       // id della foto mostrata -> varianti
+// etichette sotto la miniatura: con un solo file in più si vede il suo formato (JPG DNG),
+// con di più solo quanti sono (JPG +3), così il nome resta leggibile; l'elenco è nel suggerimento
+function altChips(it) {
+  const more = altsOf(it).slice(1);
+  if (!more.length) return "";
+  if (more.length === 1) { const a = more[0];
+    return `<span class="ext alt" title="${a.k ? `Variante «${esc(a.k)}»: ${esc(a.n)}` : `Anche in ${esc(a.lab)} con lo stesso nome`}">${esc(a.lab)}</span>`; }
+  return `<span class="ext alt" title="Anche: ${esc(more.map(a => a.lab).join(", "))}">+${more.length}</span>`;
+}
 // tutte le versioni di una foto della griglia: lei, il RAW gemello e le varianti ({id, n, lab})
 function altsOf(it) {
   if (!it) return [];
@@ -344,7 +353,7 @@ function makeCell(it, i) {
     <div class="tl${ft && ft[0] !== "video" ? " after-tri" : ""}">${it.s ? `<span class="sbadge" title="Pila di ${it.s.n} foto">${ICON.stack}${it.s.n}</span>` : ""}${S.stackView && S.scope === "stack:" + S.stackView.id && it.id === S.stackView.cover ? `<span class="sbadge cover">Copertina</span>` : ""}${ft && ft[0] === "video" ? `<span class="vbadge" title="${ft[1]}">▶ ${esc(it.x.toUpperCase())}</span>` : ""}${it.m ? '<span class="miss" title="File non trovato">⚠ mancante</span>' : off ? '<span class="offdot" title="Non raggiungibile: NAS scollegato?"></span>' : ""}</div>
     ${it.d ? `<span class="devmark${it.f ? " withflag" : ""}" title="Sviluppata (regolazioni nel DNG)">${ICON.dev}</span>` : ""}
     ${it.f === 1 ? `<span class="flag" title="Scelta">${ICON.flagOn}</span>` : it.f === -1 ? `<span class="flag rej" title="Scartata">${ICON.x}</span>` : ""}
-    <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${altsOf(it).slice(1).map(a => `<span class="ext alt${a.k ? " var" : ""}" title="${a.k ? `Variante «${esc(a.k)}»: ${esc(a.n)}` : `Anche in ${esc(a.lab)} con lo stesso nome`}">${esc(a.lab)}</span>`).join("")}</div>`;
+    <div class="cap"${it.l ? ` title="Etichetta ${LABELS[it.l] || ""}"` : ""}>${capName(it.n)}${capExt(it.n)}${altChips(it)}</div>`;
   const img = el.querySelector("img");
   if (!img) return el;
   img.draggable = false;
